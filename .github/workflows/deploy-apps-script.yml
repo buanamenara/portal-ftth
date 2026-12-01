@@ -34,6 +34,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: apps-script-deploy
     steps:
       - uses: actions/checkout@v6
         with:
