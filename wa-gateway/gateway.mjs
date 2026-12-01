@@ -35,12 +35,39 @@ const paused = () => panel.state().paused;   // tombol Stop di panel: WhatsApp d
 const readCfg = () => { try { return JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')); } catch (e) { return {}; } };
 const writeCfg = (c) => fs.writeFileSync(CFG_FILE, JSON.stringify(c, null, 2));
 
+// Ambil versi WhatsApp Web terbaru langsung dari web.whatsapp.com/sw.js (mencegah error 405 saat baileys-version.json di GitHub usang).
+async function getWaVersion() {
+  try {
+    const r = await fetch('https://web.whatsapp.com/sw.js', {
+      headers: { 'sec-fetch-site': 'none', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' }
+    });
+    if (r.ok) {
+      const t = await r.text();
+      const m = /client_revision[^0-9]+(\d{6,})/.exec(t);
+      if (m) return [2, 3000, Number(m[1])];
+    }
+  } catch (e) { log('Gagal cek sw.js WA Web:', e.message); }
+  try {
+    const { version } = await fetchLatestBaileysVersion();
+    if (Array.isArray(version) && version.length === 3) return version;
+  } catch (e) { log('Gagal cek baileys-version.json:', e.message); }
+  return [2, 3000, 1056665813];
+}
+
 async function connect() {
   if (paused()) { ready = false; panel.wa('paused'); return; }
   if (FAKE) { ready = true; panel.wa('open', { me: '62800000000 (uji)' }); return; }
   panel.wa('connecting');
-  const { state, saveCreds } = await useMultiFileAuthState(path.join(DATA, 'auth'));
-  const { version } = await fetchLatestBaileysVersion();
+  let state, saveCreds, version;
+  try {
+    ({ state, saveCreds } = await useMultiFileAuthState(path.join(DATA, 'auth')));
+    version = await getWaVersion();
+    log('Versi WA Web:', version.join('.'));
+  } catch (e) {
+    log('Gagal menyiapkan sambungan WA:', e.message, '- dicoba ulang 5 detik lagi.');
+    setTimeout(connect, 5000);
+    return;
+  }
   sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: Browsers.windows('Portal Waspang') });
   sock.ev.on('creds.update', saveCreds);
   sock.ev.on('messages.upsert', ({ messages, type }) => {
@@ -407,7 +434,16 @@ await startPanel({
     panel.event('ok', 'Pesan tes terkirim');
   },
   reconnect: () => { panel.event('re', 'Sambung ulang manual'); try { sock && sock.end(new Error('sambung ulang')); } catch (e) { setTimeout(connect, 1000); } },
-  relink: async () => { panel.event('re', 'Tautkan ulang'); try { await sock.logout(); } catch (e) { fs.rmSync(path.join(DATA, 'auth'), { recursive: true, force: true }); process.exit(1); } },
+  relink: async () => {
+    panel.event('re', 'Tautkan ulang');
+    panel.setPaused(false);
+    if (ready && sock) {
+      try { await Promise.race([sock.logout(), new Promise(r => setTimeout(r, 3000))]); } catch (e) {}
+    }
+    try { sock && sock.end(new Error('tautkan ulang')); } catch (e) {}
+    fs.rmSync(path.join(DATA, 'auth'), { recursive: true, force: true });
+    setTimeout(() => process.exit(1), 300);
+  },
   stop: () => {
     if (paused()) return;
     panel.setPaused(true); ready = false; panel.event('err', 'Gateway dihentikan (Stop)'); log('Stop dari panel.');

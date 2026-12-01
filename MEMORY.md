@@ -17,7 +17,8 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 `.github/workflows/deploy-apps-script.yml`. Waspang punya health check `?api=json`.
 
 ## Status & pekerjaan menunggu
-*Terakhir diperbarui 2026-11-23 18:36 WITA.*
+*Terakhir diperbarui 2026-12-01 16:47 WITA.*
+- **Fix IRIS WA Gateway Error `405` (`wa-gateway/gateway.mjs`):** `fetchLatestBaileysVersion()` di GitHub tertinggal di `[2,3000,1043857760]` sementara WA Web live sudah di `1056665813`, menyebabkan `Sambungan WhatsApp putus (405)` sebelum QR muncul. Kini `getWaVersion()` mengambil `client_revision` langsung dari `https://web.whatsapp.com/sw.js` (dengan fallback `fetchLatestBaileysVersion()` & `[2,3000,1056665813]`), membungkus startup `connect()` dengan retry 5 dtk, dan membuat tombol `relink` langsung menghapus `data/auth` + mereset `paused` tanpa menggantung saat WA terputus. File `gateway.mjs` terbaru juga disalin ke Drive `IRIS - Asisten Proyek BMI/IRIS-Gateway-Build/`.
 - **Perintah Bot `!progres` (`portal-waspang/Kode.gs`):** menampilkan baris `Start Implementasi: dd/MM/yyyy` (diambil dari kolom `Start Implementation` laporan terbaru pada `DAILY REPORT EMR`) di atas `Laporan terakhir`.
 - **Perbaikan stabilitas, cache, keamanan bot, & sinkronisasi Waspang + FTTH (`/boost`):**
   1. **Portal FTTH (`portal-ftth-gas/Form.html`, `ftth.html`, `Kode.gs`):** mencegah race condition Kurva S saat login SSO tanpa sesi lama & kebocoran SWR lintas akun saat ganti akun tanpa logout (`check()`/`load()` menunggu `!entering && ACCESS`, cek `reqAccess === ACCESS` termasuk reset `loading = false` saat `pre.then` batal, `requireLogin()` menghapus `ftthSwr_*`); `logHistory_()` kini hanya mereset cache `ftthDbVer_v1` untuk aksi yang mengubah `DATA BASE`/`DASHBOARD` (`Edit DATA BASE`, `Edit DASHBOARD`, `FORM ATP`), bukan `Buka Portal FTTH` (`ssoLogin`) atau aksi non-DB lainnya.
