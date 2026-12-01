@@ -105,6 +105,7 @@ jobs:
           DEP_ID: ${{ steps.p.outputs.dep }}
           PROJECT_NAME: ${{ steps.p.outputs.name }}
         run: |
+          trap 'rm -f out.txt' EXIT
           sleep 5
           URL="https://script.google.com/macros/s/$DEP_ID/exec"
           [ "$PROJECT_NAME" = waspang ] && URL="$URL?api=json"
@@ -112,9 +113,8 @@ jobs:
           BYTES=$(wc -c < out.txt | tr -d ' ')
           echo "HTTP $CODE (${BYTES} bytes)"
           if [ "$PROJECT_NAME" = waspang ] && [ "$CODE" = 200 ]; then
-            node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("out.txt","utf8"));console.log("Health status:", String(j.status||"unknown"));}catch{console.log("Health status: non-json");}'
+            node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("out.txt","utf8"));const s=(j&&typeof j==="object"&&!Array.isArray(j))?String(j.status||"unknown").replace(/[\r\n]+/g," ").slice(0,32):"non-object";console.log("Health status:",s);}catch{console.log("Health status: non-json");}'
           fi
-          rm -f out.txt
           [ "$CODE" = 200 ] || exit 1
 
       - name: Perbarui MEMORY.md di main
