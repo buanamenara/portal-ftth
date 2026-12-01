@@ -17,7 +17,11 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 `.github/workflows/deploy-apps-script.yml`. Waspang punya health check `?api=json`.
 
 ## Status & pekerjaan menunggu
-*Terakhir diperbarui 2026-12-01 16:47 WITA.*
+*Terakhir diperbarui 2026-12-01 17:30 WITA.*
+- **Pengamanan GitHub & Workflow (2026-12-01):**
+  - `.github/workflows/deploy-apps-script.yml`: memindahkan `inputs.project` (`type: choice`) dan output step ke `env:` untuk mencegah script injection, menyetel `persist-credentials: false` pada `actions/checkout@v6` dengan autentikasi `GITHUB_TOKEN` terisolasi (`git -c http.https://github.com/.extraheader=...`) khusus saat push auto-update `MEMORY.md` ke `main`, upgrade `actions/setup-node@v6`, serta menyembunyikan isi mentah respons `?api=json`/HTML dari log publik (hanya mencetak kode HTTP, ukuran byte, dan field `status` untuk Waspang).
+  - `.gitignore`: menambahkan pengecualian `.env`, `.env.*`, `.clasprc.json`, `*.jks`, `*.keystore`, `password.txt`.
+  - `MEMORY.md`: membersihkan nama staf dan path lokal mesin agar sesuai aturan repo publik di `AGENTS.md`.
 - **Fix IRIS WA Gateway Error `405` (`wa-gateway/gateway.mjs`):** `fetchLatestBaileysVersion()` di GitHub tertinggal di `[2,3000,1043857760]` sementara WA Web live sudah di `1056665813`, menyebabkan `Sambungan WhatsApp putus (405)` sebelum QR muncul. Kini `getWaVersion()` mengambil `client_revision` langsung dari `https://web.whatsapp.com/sw.js` (dengan fallback `fetchLatestBaileysVersion()` & `[2,3000,1056665813]`), membungkus startup `connect()` dengan retry 5 dtk, dan membuat tombol `relink` langsung menghapus `data/auth` + mereset `paused` tanpa menggantung saat WA terputus. File `gateway.mjs` terbaru juga disalin ke Drive `IRIS - Asisten Proyek BMI/IRIS-Gateway-Build/`.
 - **Perintah Bot `!progres` (`portal-waspang/Kode.gs`):** menampilkan baris `Start Implementasi: dd/MM/yyyy` (diambil dari kolom `Start Implementation` laporan terbaru pada `DAILY REPORT EMR`) di atas `Laporan terakhir`.
 - **Perbaikan stabilitas, cache, keamanan bot, & sinkronisasi Waspang + FTTH (`/boost`):**
@@ -46,7 +50,7 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
      password baru dan akun nonaktif langsung berlaku. Fungsi lain tetap memakai cache.
   Verifikasi 18 Nov: cek web app HTTP 200 (Waspang: semua spreadsheet terhubung); hitungan ulang 30 cluster/SOW dengan salinan sheet + MASTER BOQ asli;
   simulasi laporan baru 4 cluster (Total = sebelum + Today); `waspang.html` di Playwright layar HP tanpa error; jurnal LOG ARSIP cocok
-  (112 baris Daily Report, 254 log foto). Masalah Total 0 di iPhone (akun Nazar, 14 Nov) dinyatakan selesai oleh pemilik 18 Nov.
+  (112 baris Daily Report, 254 log foto). Masalah Total 0 di iPhone (akun lapangan, 14 Nov) dinyatakan selesai oleh pemilik 18 Nov.
 - **Revisi Daily Report dipermudah (#129, live Waspang @150 sejak 19 Nov 18:46):** keluhan tim 19 Nov: laporan FWA HST EMR-24498→32739
   terkirim dobel (19/11 14:24 & 14:25 WITA, tanggal 25/10, Cable 24C 2040 dua kali → Total 4080 / Plan 2040), tim mencoba `!revisi fwa 32789 4/2040`,
   `1050=2040`, `!revisi cable 24c 1050=2040`, `!revisi cable 24c`, semua ditolak bot. Perubahan di `portal-waspang/Kode.gs`, persetujuan admin tetap wajib
@@ -89,7 +93,7 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 - **IRIS Gateway (selesai):** Sudah dipasang/beres; paket portable terbaru (menu polling) ada di Drive `IRIS - Asisten Proyek BMI/IRIS-Gateway-Build/IRIS-Gateway-Portable.zip`.
 - **Data hilang 07/11 (selesai / ditutup):** Dinyatakan selesai per konfirmasi pemilik 15 Nov. Pemulihan otomatis mencatat laporan sejak @119.
 - **Grup region Pontianak:** live sejak Waspang @122 (Apps Script) + gateway baru di laptop. Admin set grup dengan `grup pontianak <nama grup persis>`
-  (cek dengan `grup`). Akun area Pontianak (14 Nov): Hosnan (koordinator), Ruslan, Jamal, Welly, Albert (admin), Rio (waspang).
+  (cek dengan `grup`). Akun area Pontianak (14 Nov): 6 akun terdaftar (1 koordinator, 4 admin, 1 waspang; daftar lengkap hanya di Drive/sheet `USERS`).
 - **Paket tim Pontianak (14 Nov):** di Drive `IRIS - Asisten Proyek BMI/`: `AKUN PORTAL BMI - AREA PONTIANAK.pdf` (tanpa password) dan
   `PAKET PORTAL BMI - AREA PONTIANAK.zip` (akun, panduan portal 28 hlm, panduan bot 7 hlm, APK, link portal + Spreadsheet Database).
   Jangan dimasukkan ke repo (berisi username). Rancangan wujud pet: `CHIBI iRIS - RANCANGAN PET.png` di folder yang sama.
@@ -100,14 +104,14 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 - **Tanya IRIS `!iris <pertanyaan>` (alias `!tanya`; live sejak Waspang @125):** `botTanya_` / `botAiData_` / `botAiSite_` /
   `botAiPanggil_` / `botAiCmd_` di `portal-waspang/Kode.gs`. Memakai Groq API (gratis, model bawaan `openai/gpt-oss-120b`).
   Sudah terbukti jalan di WhatsApp (14 Nov 10:33, `iris on` aktif). Panduan API untuk pemilik ada di Drive (bukan di repo).
-- **Stiker + sapaan (live Waspang @128):** `app/gateway.mjs` di laptop gateway (`C:\\Users\\p\\IRIS-Gateway`) diganti versi `main` 14 Nov 11:36
+- **Stiker + sapaan (live Waspang @128):** `app/gateway.mjs` di laptop gateway (folder instalasi `IRIS-Gateway`) diganti versi `main` 14 Nov 11:36
   (sebelumnya versi 470de70; panel.* sudah sama). Berlaku setelah program gateway ditutup dan dibuka lagi.
 - **Stiker robot iRIS (selesai, 14–15 Nov):** 15 stiker robot (Iris Yunani) sudah lengkap di folder Drive `IRIS Stiker`: perkenalan, halo, siap, mantap,
   terimakasih, semangat, ingat, hatihati, gaspol, laporanmasuk, izincek, siapkomandan, otw, ngopi, wkwk. Stiker emblem lama sudah di Sampah.
 - **Stiker otomatis (live Waspang @129; stiker 12:00/19:00 di PR iris-stiker-siang):** `BOT_STIKER_ATURAN_` + `botStikerJadwal_` / `botStikerLapor_` /
   `botStikerSapa_`.
   Di PR yang sama: jadwal `SIANG` 12:00 dan `MALAM` 19:00 (tag tim yang belum lapor).
-  Juga `iris sapa <nama> [| pesan]` (admin): IRIS menyapa anggota (mis. Mahmudi yang menyapa sebelum gateway baru terpasang).
+  Juga `iris sapa <nama> [| pesan]` (admin): IRIS menyapa anggota tim secara langsung.
 - **Tombol Restart di panel IRIS Gateway (PR iris-gateway-restart):** ikon ↻ di samping Stop + "Restart gateway" di menu ⋯.
   `/api/restart` → `restart()` di `wa-gateway/gateway.mjs` keluar dengan kode 1, pelari (`bin\jalankan.bat` / `start.bat`)
   menyalakannya lagi ± 5-10 dtk dengan file terbaru di `app\`. Panel menampilkan "Memulai ulang..." lalu kembali sendiri.
@@ -175,7 +179,7 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
   Laporan Dokumentasi (caption WA, `buildWaspangPhotoCaption_` + Form.html) menambah baris `🌏 *Region*` bila Region site diketahui.
 - **Role koordinator (14 Nov, permintaan pemilik):** role ke-4 di sheet USERS = Admin + Waspang untuk satu region (kolom Area).
   Gateway `ROLE_PORTALS.koordinator = ['ftth', 'waspang']`; Portal FTTH memberi menu admin (seperti waspang: link Portal Waspang +
-  Spreadsheet), Portal Waspang menampilkan menu Database. Bisa dipilih di Administration (tambah/ubah user). Pertama dipakai: Hosnan (Pontianak).
+  Spreadsheet), Portal Waspang menampilkan menu Database. Bisa dipilih di Administration (tambah/ubah user). Pertama dipakai untuk area Pontianak.
 - **Pilihan Region di Warehouse – BA Transaksi & Submit BA Transaksi (`portal-ftth-gas/`):** semua peran (Waspang, Admin, RPM) boleh
   membuat dan mengunggah BA Transaksi lintas region (`getBaGudangInit`, `createBaGudang`, `getBaGudangHistory`, `getBaSiteNames`,
   `extractBa`, `extractBaText`, `saveBa`, `getBaHistory`, `downloadBaPdf` memakai scope `''`); kolom Area pada akun di sheet `USERS`

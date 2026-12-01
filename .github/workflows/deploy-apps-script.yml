@@ -16,7 +16,12 @@ on:
       project:
         description: 'waspang / ftth / gateway'
         required: true
+        type: choice
         default: waspang
+        options:
+          - waspang
+          - ftth
+          - gateway
 
 concurrency:
   group: deploy-apps-script
@@ -30,28 +35,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Pilih project
         id: p
+        env:
+          INPUT_PROJECT: ${{ inputs.project }}
         run: |
-          P="${{ github.event.inputs.project }}"
+          P="$INPUT_PROJECT"
           [ -z "$P" ] && P="${GITHUB_REF_NAME#deploy-}"
           case "$P" in
-            waspang) echo "script=1zzLE_fmwlJ5Bf2MPX7uqHeVYU3IbHt0Ea0Z3-DSf9yA0tr9sBGJAHT7b" >> $GITHUB_OUTPUT
-                     echo "dep=AKfycbw4TJYefbBIIoBS4Kztyv2lClvmngtIMotFbSLfp_E6ptKjv0qVwDBg_ppR1fY8zGKG" >> $GITHUB_OUTPUT
-                     echo "src=portal-waspang" >> $GITHUB_OUTPUT; echo "code=Code.js" >> $GITHUB_OUTPUT ;;
-            ftth)    echo "script=1j4r7wN_Oujagy9gFg2IMQyfFOaECyUxSzLkNwsw-bZU06MMojyZO41kU" >> $GITHUB_OUTPUT
-                     echo "dep=AKfycbwO25NZjRNu11QfyZQDGp1ZAPHdR-PwMwrc3U09lGUQ03KH91bNUl178-A7F246fm_djw" >> $GITHUB_OUTPUT
-                     echo "src=portal-ftth-gas" >> $GITHUB_OUTPUT; echo "code=Kode.js" >> $GITHUB_OUTPUT ;;
-            gateway) echo "script=1cb-gaBiILQeNXd-c8NLrP1NY-GtjxLfKR4zPVq53gR47XXs0gT73qAOh" >> $GITHUB_OUTPUT
-                     echo "dep=AKfycby4nXXb8JKdAJodp6MdrNfdmNODiCdWr4ouZPKOP6w4wz1tDZLCSqe11eeU9oHYgmVxeQ" >> $GITHUB_OUTPUT
-                     echo "src=gateway" >> $GITHUB_OUTPUT; echo "code=Kode.js" >> $GITHUB_OUTPUT ;;
+            waspang) echo "script=1zzLE_fmwlJ5Bf2MPX7uqHeVYU3IbHt0Ea0Z3-DSf9yA0tr9sBGJAHT7b" >> "$GITHUB_OUTPUT"
+                     echo "dep=AKfycbw4TJYefbBIIoBS4Kztyv2lClvmngtIMotFbSLfp_E6ptKjv0qVwDBg_ppR1fY8zGKG" >> "$GITHUB_OUTPUT"
+                     echo "src=portal-waspang" >> "$GITHUB_OUTPUT"; echo "code=Code.js" >> "$GITHUB_OUTPUT" ;;
+            ftth)    echo "script=1j4r7wN_Oujagy9gFg2IMQyfFOaECyUxSzLkNwsw-bZU06MMojyZO41kU" >> "$GITHUB_OUTPUT"
+                     echo "dep=AKfycbwO25NZjRNu11QfyZQDGp1ZAPHdR-PwMwrc3U09lGUQ03KH91bNUl178-A7F246fm_djw" >> "$GITHUB_OUTPUT"
+                     echo "src=portal-ftth-gas" >> "$GITHUB_OUTPUT"; echo "code=Kode.js" >> "$GITHUB_OUTPUT" ;;
+            gateway) echo "script=1cb-gaBiILQeNXd-c8NLrP1NY-GtjxLfKR4zPVq53gR47XXs0gT73qAOh" >> "$GITHUB_OUTPUT"
+                     echo "dep=AKfycby4nXXb8JKdAJodp6MdrNfdmNODiCdWr4ouZPKOP6w4wz1tDZLCSqe11eeU9oHYgmVxeQ" >> "$GITHUB_OUTPUT"
+                     echo "src=gateway" >> "$GITHUB_OUTPUT"; echo "code=Kode.js" >> "$GITHUB_OUTPUT" ;;
             *) echo "Project tidak dikenal: $P"; exit 1 ;;
           esac
-          echo "name=$P" >> $GITHUB_OUTPUT
+          echo "name=$P" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
 
@@ -64,46 +73,66 @@ jobs:
           umask 077; printf '%s' "$CLASPRC" > ~/.clasprc.json
 
       - name: Ambil isi project sekarang, timpa kode dari repo
+        env:
+          SCRIPT_ID: ${{ steps.p.outputs.script }}
+          SRC_DIR: ${{ steps.p.outputs.src }}
+          CODE_FILE: ${{ steps.p.outputs.code }}
         run: |
           mkdir w && cd w
-          printf '{"scriptId":"%s","rootDir":""}' "${{ steps.p.outputs.script }}" > .clasp.json
+          printf '{"scriptId":"%s","rootDir":""}' "$SCRIPT_ID" > .clasp.json
           clasp pull
           echo "Sebelum:"; md5sum * | sed 's/^/  /'
-          cp "../${{ steps.p.outputs.src }}/Kode.gs" "${{ steps.p.outputs.code }}"
-          cp "../${{ steps.p.outputs.src }}/Form.html" Form.html
+          cp "../$SRC_DIR/Kode.gs" "$CODE_FILE"
+          cp "../$SRC_DIR/Form.html" Form.html
           echo "Sesudah:"; md5sum * | sed 's/^/  /'
 
       - name: Push + deploy
         id: d
         working-directory: w
+        env:
+          DEP_ID: ${{ steps.p.outputs.dep }}
         run: |
           DESC="$(git -C .. log -1 --format=%s | cut -c1-90)"
           clasp push -f
-          OUT="$(clasp deploy -i "${{ steps.p.outputs.dep }}" -d "$DESC")"
+          OUT="$(clasp deploy -i "$DEP_ID" -d "$DESC")"
           echo "$OUT"
           V="$(echo "$OUT" | grep -o '@[0-9]\+' | tail -1 | tr -d @)"
-          echo "version=$V" >> $GITHUB_OUTPUT
-          echo "desc=$DESC" >> $GITHUB_OUTPUT
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "desc=$DESC" >> "$GITHUB_OUTPUT"
 
       - name: Cek web app
+        env:
+          DEP_ID: ${{ steps.p.outputs.dep }}
+          PROJECT_NAME: ${{ steps.p.outputs.name }}
         run: |
           sleep 5
-          URL="https://script.google.com/macros/s/${{ steps.p.outputs.dep }}/exec"
-          [ "${{ steps.p.outputs.name }}" = waspang ] && URL="$URL?api=json"
+          URL="https://script.google.com/macros/s/$DEP_ID/exec"
+          [ "$PROJECT_NAME" = waspang ] && URL="$URL?api=json"
           CODE=$(curl -s -L -o out.txt -w '%{http_code}' "$URL")
-          echo "HTTP $CODE"; head -c 300 out.txt; echo
+          BYTES=$(wc -c < out.txt | tr -d ' ')
+          echo "HTTP $CODE (${BYTES} bytes)"
+          if [ "$PROJECT_NAME" = waspang ] && [ "$CODE" = 200 ]; then
+            node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("out.txt","utf8"));console.log("Health status:", String(j.status||"unknown"));}catch{console.log("Health status: non-json");}'
+          fi
+          rm -f out.txt
           [ "$CODE" = 200 ] || exit 1
 
       - name: Perbarui MEMORY.md di main
         if: steps.d.outputs.version != ''
         env:
+          GH_TOKEN: ${{ github.token }}
           P: ${{ steps.p.outputs.name }}
           V: ${{ steps.d.outputs.version }}
           SUBJ: ${{ steps.d.outputs.desc }}
         run: |
+          AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::$AUTH_B64"
+          git_auth() {
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" "$@"
+          }
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch --depth=20 origin +refs/heads/main:refs/remotes/origin/main
+          git_auth fetch --depth=20 origin +refs/heads/main:refs/remotes/origin/main
           git worktree add -q ../mem origin/main
           cd ../mem
           # main belum punya file memori (PR belum di-merge): salin dari commit yang di-deploy
@@ -114,8 +143,8 @@ jobs:
           git add -A
           git commit -q -m "memory: $P @$V - $SUBJ"
           for i in 1 2 3; do
-            git push origin HEAD:main && exit 0
-            sleep 3; git fetch --depth=20 origin +refs/heads/main:refs/remotes/origin/main; git rebase origin/main || { git rebase --abort; exit 1; }
+            git_auth push origin HEAD:main && exit 0
+            sleep 3; git_auth fetch --depth=20 origin +refs/heads/main:refs/remotes/origin/main; git rebase origin/main || { git rebase --abort; exit 1; }
           done
           exit 1
 

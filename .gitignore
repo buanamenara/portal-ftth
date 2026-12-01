@@ -4,3 +4,9 @@ android/out/
 wa-gateway/state.json
 wa-gateway/data/
 wa-gateway/*.log
+.env
+.env.*
+.clasprc.json
+*.jks
+*.keystore
+password.txt
