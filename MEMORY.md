@@ -8,7 +8,7 @@ di commit yang sama dengan perubahannya. Repo ini publik: tanpa rahasia, nomor H
 <!-- LIVE:START -->
 | Project | Versi live | Waktu (WITA) | Commit | Keterangan |
 |---|---|---|---|---|
-| waspang | @164 | 2026-12-02 15:14 | 781acd8 | feat(wa-gateway,waspang): integrate WhatsApp MCP server and Primary/Backup auto-failover |
+| waspang | @165 | 2026-12-02 16:52 | cbdeaea | fix(waspang): support multi-line 'iris kunci' and block API keys from ever falling through |
 | ftth | @275 | 2026-11-22 09:25 | 4bbaea8 | fix(waspang,ftth): harden edge cases in Kurva S, sharedPlanMem, botJadwal, and logging |
 | gateway | @26 | 2026-11-18 10:05 | 9156bdc | Merge pull request #126 from buanamenara/gateway-login-segar |
 <!-- LIVE:END -->
@@ -246,6 +246,7 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 
 ## Riwayat deploy *(otomatis, terbaru di atas)*
 <!-- LOG:START -->
+- 2026-12-02 16:52 · **waspang @165** · cbdeaea · fix(waspang): support multi-line 'iris kunci' and block API keys from ever falling through · GitHub Actions
 - 2026-12-02 15:14 · **waspang @164** · 781acd8 · feat(wa-gateway,waspang): integrate WhatsApp MCP server and Primary/Backup auto-failover · GitHub Actions
 - 2026-12-02 15:05 · **waspang @163** · 8c6736b · feat(waspang): pack AI keys into single BOT_AI_KEYS property and add private 'iris kunci' · GitHub Actions
 - 2026-12-02 14:54 · **waspang @161** · 751152b · feat(waspang): add multi-provider free AI failover (Groq, Gemini, SambaNova, Mistral, Open · GitHub Actions
