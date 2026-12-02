@@ -17,6 +17,7 @@ const SESI_MS = 12 * 3600 * 1000, COOKIE = 'iris_s';
 const st = {
   startedAt: Date.now(), wa: 'connecting', me: '', qr: '', qrSvg: '', pairCode: '', waSince: 0,
   lastPoll: 0, lastPollOk: 0, lastPollErr: '', pending: 0, paused: false,
+  role: 'primary', instance: '', active: true, standby: false, primaryAgeSec: null,
   day: DAY(), sent: 0, fail: 0, cmd: 0, restarts: 0, lastResume: 0,
   beats: {},   // menit (epoch/60000) -> 1 hidup, 0 mati; 24 jam terakhir (menit saat dihentikan tidak dicatat)
   events: [],  // { t, k: ok|err|bot|re, x }
@@ -47,6 +48,13 @@ export const panel = {
     }
   },
   setPaused(v) { st.paused = !!v; save(); },
+  failover(info = {}) {
+    if (info.role) st.role = String(info.role);
+    if (info.instance !== undefined) st.instance = String(info.instance);
+    if (info.active !== undefined) st.active = !!info.active;
+    if (info.standby !== undefined) st.standby = !!info.standby;
+    if (info.primaryAgeSec !== undefined) st.primaryAgeSec = info.primaryAgeSec;
+  },
   pulled(n) { st.lastPoll = st.lastPollOk = Date.now(); st.lastPollErr = ''; st.pending = n; },
   pullFailed(msg) { st.lastPoll = Date.now(); st.lastPollErr = String(msg).slice(0, 120); },
   count(k) { rollDay(); st[k]++; if ((k === 'sent' || k === 'fail') && st.pending > 0) st.pending--; save(); },
@@ -71,6 +79,7 @@ function snapshot() {
   const vals = Object.values(st.beats), up = vals.filter(v => v === 1).length;
   return {
     wa: st.wa, me: st.me, qrSvg: st.qrSvg, pairCode: st.pairCode, waSince: st.waSince, paused: st.paused,
+    role: st.role, instance: st.instance, active: st.active, standby: st.standby, primaryAgeSec: st.primaryAgeSec,
     configured: opts.configured, config: opts.config,
     lastPoll: st.lastPoll, lastPollOk: st.lastPollOk, lastPollErr: st.lastPollErr, pending: st.pending, pollMs: opts.pollMs,
     sent: st.sent, fail: st.fail, cmd: st.cmd, restarts: st.restarts, lastResume: st.lastResume,
@@ -95,6 +104,14 @@ function checkPass(pw, rec) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 function validNew(pw) { pw = String(pw || ''); if (pw.length < 8) throw new Error('Kata sandi minimal 8 karakter.'); if (pw.length > 200) throw new Error('Kata sandi terlalu panjang.'); return pw; }
+function checkBearer(req, expected) {
+  if (!expected || expected.length < 16) return false;
+  const h = String(req.headers.authorization || '');
+  const m = /^Bearer\s+(\S+)$/i.exec(h);
+  if (!m) return false;
+  const a = Buffer.from(m[1], 'utf8'), b = Buffer.from(expected, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 function tokenOf(req) { const m = /(?:^|;\s*)iris_s=([a-f0-9]{64})/.exec(req.headers.cookie || ''); return m ? m[1] : ''; }
 function loggedIn(req) {
   const t = tokenOf(req); if (!t) return false;
@@ -140,6 +157,16 @@ export function startPanel(o) {
         return send(res, 200, { ok: true, on: st.pet, mood, ev: st.petEv, seq: st.petSeq });
       }
       if (p === '/api/pet-mati' && req.method === 'POST' && lokal && req.headers['x-iris'] === '1') { o.pet(false); return send(res, 200, { ok: true }); }
+      // Jembatan MCP (wa-gateway/mcp-server.mjs atau klien MCP): wajib Bearer token (mcpToken / secret >= 16 huruf).
+      if (p === '/api/mcp' && req.method === 'POST') {
+        if (!o.mcpCall) return send(res, 404, { ok: false, error: 'MCP tidak aktif.' });
+        const expected = typeof o.mcpToken === 'function' ? o.mcpToken() : o.mcpToken;
+        if (!checkBearer(req, String(expected || ''))) return send(res, 401, { ok: false, error: 'Token MCP tidak valid.' });
+        let mb = ''; for await (const c of req) { mb += c; if (mb.length > 65536) throw new Error('Payload MCP terlalu besar.'); }
+        const reqData = mb ? JSON.parse(mb) : {};
+        const result = await o.mcpCall(String(reqData.action || ''), reqData.params || {});
+        return send(res, 200, { ok: true, data: result });
+      }
       if (req.method === 'GET' && p === '/api/status') return loggedIn(req) ? send(res, 200, snapshot()) : send(res, 401, { ok: false, login: true });
       if (req.method !== 'POST' || req.headers['x-iris'] !== '1') return send(res, 404, { ok: false });
       let body = ''; for await (const c of req) { body += c; if (body.length > 10000) throw new Error('terlalu besar'); }

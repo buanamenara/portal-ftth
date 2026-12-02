@@ -626,11 +626,58 @@ function waJob_(key) {
 }
 
 // Maksimal 3 laporan terlama yang siap dikirim. Laporan yang gagal ditunda 1, 2, 3, ... menit sebelum dicoba lagi.
+// Mendukung auto-failover Primary/Backup (tanpa memakan slot Script Properties, memakai CacheService):
+//   - Gateway utama (role = 'primary', bawaan) mencatat detak jantung wa_primary_seen.
+//   - Gateway cadangan (role = 'backup') diam di mode standby selama server utama aktif < failoverTimeout (bawaan 90 dtk).
+//   - Bila server utama mati > failoverTimeout (mis. listrik padam), cadangan otomatis mengambil alih & melapor ke WA_OWNER.
 function waPull_(p) {
   waPcAuth_(p);
-  CacheService.getScriptCache().put('wa_pc_seen', new Date().toISOString(), 21600);
+  var cache = CacheService.getScriptCache(), now = Date.now();
+  var role = String(p.role || 'primary').toLowerCase() === 'backup' ? 'backup' : 'primary';
+  var inst = String(p.instance || role).replace(/[^\w.-]/g, '').slice(0, 32) || role;
+  var timeoutSec = Math.max(30, Math.min(600, Number(p.failoverTimeout) || 90));
+  var prevRole = String(cache.get('wa_active_role') || '');
+  var prim = null;
+  try { prim = JSON.parse(cache.get('wa_primary_seen') || 'null'); } catch (e) {}
+
+  if (role === 'primary') {
+    cache.put('wa_primary_seen', JSON.stringify({ t: now, id: inst }), 21600);
+    cache.put('wa_active_role', 'primary', 21600);
+    if (prevRole === 'backup') {
+      var ownerJ = botOwnerJid_();
+      if (ownerJ) {
+        PropertiesService.getScriptProperties().setProperty(WAQ_PREFIX_ + now + '_failover_ok', JSON.stringify({
+          t: now, n: 0, last: 0, files: [], to: ownerJ, grup: '', mentions: [],
+          text: waText_('✦ ✅ *Server Utama IRIS Pulih*\nServer utama (*' + inst + '*) kembali online. Server cadangan otomatis kembali ke mode standby.')
+        }));
+      }
+    }
+  } else {
+    cache.put('wa_backup_seen', JSON.stringify({ t: now, id: inst }), 21600);
+    var primAgeSec = prim && prim.t ? Math.max(0, Math.floor((now - prim.t) / 1000)) : 999999;
+    if (prim && primAgeSec < timeoutSec) {
+      return {
+        status: 'success', active: false, standby: true, role: 'backup',
+        primaryAgeSec: primAgeSec, primaryId: prim.id || 'primary',
+        jobs: [], grup: botGrupMap_(), grupUtama: botGrupNama_('')
+      };
+    }
+    cache.put('wa_active_role', 'backup', 21600);
+    if (prevRole !== 'backup') {
+      var ownerB = botOwnerJid_();
+      if (ownerB) {
+        var ketOff = prim && prim.t ? ' (' + primAgeSec + ' dtk)' : '';
+        PropertiesService.getScriptProperties().setProperty(WAQ_PREFIX_ + now + '_failover_on', JSON.stringify({
+          t: now, n: 0, last: 0, files: [], to: ownerB, grup: '', mentions: [],
+          text: waText_('✦ ⚡ *Failover IRIS Aktif*\nServer utama offline' + ketOff + '. Server cadangan (*' + inst + '*) otomatis mengambil alih.')
+        }));
+      }
+    }
+  }
+
+  cache.put('wa_pc_seen', new Date(now).toISOString(), 21600);
   try { botJadwal_(); } catch (e) { console.error('Jadwal bot: ' + e); }
-  var props = PropertiesService.getScriptProperties(), all = props.getProperties(), now = Date.now(), jobs = [];
+  var props = PropertiesService.getScriptProperties(), all = props.getProperties(), jobs = [];
   Object.keys(all).filter(function (k) { return k.indexOf(WAQ_PREFIX_) === 0; }).sort().forEach(function (k) {
     var j;
     try { j = JSON.parse(all[k]); } catch (e) { props.deleteProperty(k); return; }
@@ -643,7 +690,12 @@ function waPull_(p) {
     if (j.n && now - j.last < j.n * 60000) return;
     if (jobs.length < 3) jobs.push({ key: k, text: j.text, files: j.files, to: j.to || '', grup: j.grup || '', mentions: j.mentions || [] });
   });
-  return { status: 'success', jobs: jobs, grup: botGrupMap_(), grupUtama: botGrupNama_('') };   // grup region -> nama grup WA; nama region grup utama (panel gateway)
+  return {
+    status: 'success', active: true, standby: false, role: role,
+    takeover: role === 'backup',
+    primaryAgeSec: prim && prim.t ? Math.max(0, Math.floor((now - prim.t) / 1000)) : null,
+    jobs: jobs, grup: botGrupMap_(), grupUtama: botGrupNama_('')
+  };   // grup region -> nama grup WA; nama region grup utama (panel gateway)
 }
 
 // Isi satu file dari laporan di antrean (hanya file yang memang ada di laporan itu).
@@ -5142,9 +5194,19 @@ function botStatus_() {
     return m < 60 ? m + ' menit lalu' : m < 2880 ? Math.round(m / 60) + ' jam lalu' : Math.round(m / 1440) + ' hari lalu';
   };
   var out = ['🟢 *Status gateway* ' + botWita_(now, 'dd/MM/yyyy HH:mm') + ' ' + BOT_TZ_.label];
-  var seen = CacheService.getScriptCache().get('wa_pc_seen'), seenMs = seen ? Date.parse(seen) : 0;
+  var cache = CacheService.getScriptCache();
+  var seen = cache.get('wa_pc_seen'), seenMs = seen ? Date.parse(seen) : 0;
   out.push('Gateway: hidup (balasan ini lewat laptop gateway). Mode: ' + (waPcMode_() ? 'laptop' : String(all.WA_MODE || 'bukan laptop')) +
     '. Terakhir ambil antrean: ' + (seenMs ? botWita_(seenMs, 'HH:mm') + ' (' + lalu(seenMs) + ')' : 'belum tercatat / > 6 jam'));
+  var fRole = cache.get('wa_active_role'), fPrim = null, fBak = null;
+  try { fPrim = JSON.parse(cache.get('wa_primary_seen') || 'null'); } catch (e) {}
+  try { fBak = JSON.parse(cache.get('wa_backup_seen') || 'null'); } catch (e) {}
+  if (fPrim || fBak) {
+    var fInfo = [];
+    if (fPrim) fInfo.push('Utama (' + (fPrim.id || 'primary') + '): ' + lalu(fPrim.t));
+    if (fBak) fInfo.push('Cadangan (' + (fBak.id || 'backup') + '): ' + lalu(fBak.t));
+    out.push('Failover: ' + (fRole === 'backup' ? '⚡ *Cadangan sedang ambil alih*' : '🟢 Utama aktif') + ' · ' + fInfo.join(' · '));
+  }
   var tunggu = 0, gagal = 0, nanti = 0, tertua = 0;
   Object.keys(all).forEach(function (k) {
     if (k.indexOf(WAQ_PREFIX_) !== 0) return;
