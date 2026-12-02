@@ -827,7 +827,7 @@ function waCmdIsi_(p) {
         cmd = 'sapa';
         break;
       }
-      out = owner && BOT_AI_PENGATURAN_.test(arg) ? botAiCmd_(arg) : botTanya_(p, owner, arg); break;
+      out = owner && BOT_AI_PENGATURAN_.test(arg) ? botAiCmd_(arg, p) : botTanya_(p, owner, arg); break;
     case 'setuju':
       out = owner && p.chat !== 'group' ? botStokWhSetuju_(p.fromName || p.from) : ''; break;
     case 'batal':
@@ -950,9 +950,26 @@ var BOT_AI_PROVIDERS_ = [
     type: 'openai', url: 'https://api.cerebras.ai/v1/chat/completions',
     model: 'gpt-oss-120b', fallbackModel: 'qwen-3.8-27b', daftar: 'cloud.cerebras.ai' }
 ];
-var BOT_AI_PENGATURAN_ = /^((on|off|nyala|mati|aktif|tes|test)|kuota\s+\d+|model\s+\S+(?:\s+\S+)?|urutan\s+\S+)?$/i;
+var BOT_AI_PENGATURAN_ = /^((on|off|nyala|mati|aktif|tes|test)|kuota\s+\d+|model\s+\S+(?:\s+\S+)?|urutan\s+\S+|kunci\s+\S+(?:\s+\S+)?)?$/i;
 var BOT_AI_UMUM_ = ['cluster', 'site', 'fwa', 'uplink', 'mainfeeder', 'subfeeder', 'hubfeeder', 'jalan', 'desa', 'kec', 'kel', 'line'];
 
+function botAiKeysMap_(props) {
+  var out = {};
+  try {
+    var j = JSON.parse(String((props && props.getProperty('BOT_AI_KEYS')) || '{}'));
+    if (j && typeof j === 'object') {
+      Object.keys(j).forEach(function (k) {
+        var v = String(j[k] || '').trim();
+        if (v) out[String(k).toLowerCase()] = v;
+      });
+    }
+  } catch (e) {}
+  return out;
+}
+function botAiKeyOf_(props, pv) {
+  var map = botAiKeysMap_(props);
+  return map[pv.id] || String((props && props.getProperty(pv.keyProp)) || '').trim();
+}
 function botAiDaftar_(props) {
   var raw = String((props && props.getProperty('BOT_AI_URUTAN')) || '').toLowerCase(),
     byId = {}, out = [], seen = {};
@@ -968,9 +985,7 @@ function botAiDaftar_(props) {
   return out;
 }
 function botAiAktifList_(props) {
-  return botAiDaftar_(props).filter(function (pv) {
-    return !!String((props && props.getProperty(pv.keyProp)) || '').trim();
-  });
+  return botAiDaftar_(props).filter(function (pv) { return !!botAiKeyOf_(props, pv); });
 }
 function botAiAdaKunci_(props) { return botAiAktifList_(props).length > 0; }
 function botAiModelOf_(props, pv) {
@@ -1405,7 +1420,7 @@ function botAiPanggil_(props, tanya, data, khusus) {
   var antrean = segar.concat(jeda);   // coba yang sehat dulu; bila semua sedang jeda tetap dicoba ulang
   var ada429 = false, semuaAuth = true, gagal = [], lastCode = 0;
   for (var i = 0; i < antrean.length; i++) {
-    var pv = antrean[i], key = String(props.getProperty(pv.keyProp) || '').trim();
+    var pv = antrean[i], key = botAiKeyOf_(props, pv);
     if (!key) continue;
     var utama = botAiModelOf_(props, pv), daftarModel = [utama];
     if (pv.fallbackModel && pv.fallbackModel !== utama) daftarModel.push(pv.fallbackModel);
@@ -1436,25 +1451,50 @@ function botAiPanggil_(props, tanya, data, khusus) {
   return { ok: false, pesan: '⚠️ *IRIS belum bisa menjawab* _(kode ' + lastCode + ')_.\n> Coba lagi, atau pakai perintah biasa: ' + waKode_('!bantu') };
 }
 
-// Admin: iris | iris on | iris off | iris tes | iris kuota <n> | iris model [provider] <id> | iris urutan <list|reset>
-function botAiCmd_(arg) {
+// Admin: iris | iris on | iris off | iris tes | iris kunci <provider> <key|hapus> | iris kuota <n> | iris model [pv] <id> | iris urutan <list|reset>
+function botAiCmd_(arg, p) {
   var props = PropertiesService.getScriptProperties(), a = String(arg || '').trim(), m;
   var byId = {};
   BOT_AI_PROVIDERS_.forEach(function (pv) { byId[pv.id] = pv; });
   if (/^(on|nyala|aktif)$/i.test(a)) {
     if (!botAiAdaKunci_(props)) {
       return ['🔑 *Belum ada kunci AI gratis yang diisi*',
-        '- Isi minimal satu Script Property: ' + BOT_AI_PROVIDERS_.map(function (pv) { return waKode_(pv.keyProp); }).join(', '),
+        '- Kirim lewat chat pribadi: ' + waKode_('iris kunci <provider> <api_key>'),
+        '- Atau isi Script Property ' + waKode_('BOT_AI_KEYS') + ' / ' + BOT_AI_PROVIDERS_.map(function (pv) { return waKode_(pv.keyProp); }).join(', '),
         '- Lalu ketik ' + waKode_('iris on')].join('\n');
     }
     props.setProperty('BOT_AI', 'on');
   } else if (/^(off|mati)$/i.test(a)) props.setProperty('BOT_AI', 'off');
-  else if (/^(tes|test)$/i.test(a)) {
+  else if ((m = a.match(/^kunci\s+(\S+)(?:\s+(\S+))?$/i))) {
+    if (p && p.chat === 'group') return '🔒 Demi keamanan, isi/hapus kunci AI hanya lewat chat pribadi IRIS.';
+    var idK = m[1].toLowerCase(), valK = String(m[2] || '').trim(), pvK = byId[idK];
+    if (!pvK) return '⚠️ Provider tidak dikenal. Pilihan: ' + BOT_AI_PROVIDERS_.map(function (pv) { return waKode_(pv.id); }).join(', ');
+    if (!valK) return '🔑 Isi kunci *' + pvK.nama + '*:\n- ' + waKode_('iris kunci ' + pvK.id + ' <api_key>') + '\n- Hapus: ' + waKode_('iris kunci ' + pvK.id + ' hapus');
+    var mapK = botAiKeysMap_(props);
+    if (/^(hapus|reset|clear|off)$/i.test(valK)) {
+      delete mapK[pvK.id];
+      props.setProperty('BOT_AI_KEYS', JSON.stringify(mapK));
+      try { props.deleteProperty(pvK.keyProp); } catch (e) {}
+      try { CacheService.getScriptCache().remove('ai_cd_' + pvK.id); } catch (e) {}
+      return '🗑️ Kunci *' + pvK.nama + '* sudah dihapus.';
+    }
+    mapK[pvK.id] = valK;
+    props.setProperty('BOT_AI_KEYS', JSON.stringify(mapK));
+    // Bersihkan slot terpisah lama bila ada supaya kuota 50 Script Properties di UI Apps Script lebih lega.
+    try { if (props.getProperty(pvK.keyProp)) props.deleteProperty(pvK.keyProp); } catch (e) {}
+    try { CacheService.getScriptCache().remove('ai_cd_' + pvK.id); } catch (e) {}
+    var mdlK = botAiModelOf_(props, pvK), t0K = Date.now();
+    var resK = botAiSatu_(pvK, valK, mdlK, 'Balas tepat satu kata: OK', 'Tes koneksi', 32), msK = Date.now() - t0K;
+    if (resK.ok) return '✅ Kunci *' + pvK.nama + '* tersimpan di ' + waKode_('BOT_AI_KEYS') + ' & terhubung (' + mdlK + ', ' + msK + ' ms).';
+    if (resK.rateLimit) return '⏳ Kunci *' + pvK.nama + '* tersimpan, tapi sedang kena limit 429 sementara.';
+    if (resK.authErr) return '⚠️ Kunci *' + pvK.nama + '* tersimpan, tapi ditolak server (kode ' + resK.code + '). Periksa lagi API key-nya.';
+    return '⚠️ Kunci *' + pvK.nama + '* tersimpan, uji koneksi belum sukses (kode ' + resK.code + ').';
+  } else if (/^(tes|test)$/i.test(a)) {
     var siap = botAiAktifList_(props);
     if (!siap.length) return '🔑 *Belum ada kunci AI yang terisi untuk dites.*';
     var cache = CacheService.getScriptCache(), baris = ['🧪 *Uji Koneksi AI Gratis IRIS*'];
     siap.forEach(function (pv) {
-      var key = String(props.getProperty(pv.keyProp) || '').trim(), mdl = botAiModelOf_(props, pv), t0 = Date.now();
+      var key = botAiKeyOf_(props, pv), mdl = botAiModelOf_(props, pv), t0 = Date.now();
       var res = botAiSatu_(pv, key, mdl, 'Balas tepat satu kata: OK', 'Tes koneksi', 32), ms = Date.now() - t0;
       if (res.ok) {
         try { cache.remove('ai_cd_' + pv.id); } catch (e) {}
@@ -1487,7 +1527,7 @@ function botAiCmd_(arg) {
       props.setProperty('BOT_AI_URUTAN', valid.join(','));
     }
   } else if (a) {
-    return '*Pengaturan Tanya IRIS*\n' + ['iris', 'iris on', 'iris off', 'iris tes', 'iris kuota 1500',
+    return '*Pengaturan Tanya IRIS*\n' + ['iris', 'iris on', 'iris off', 'iris tes', 'iris kunci gemini <api_key>', 'iris kuota 1500',
       'iris urutan gemini,groq,sambanova,mistral,openrouter', 'iris model gemini gemini-3.8-flash'].map(function (x) { return '- ' + waKode_(x); }).join('\n');
   }
   var q = {}, hari = botWita_(Date.now(), 'yyyy-MM-dd'), cache = CacheService.getScriptCache();
@@ -1495,18 +1535,18 @@ function botAiCmd_(arg) {
   var daftar = botAiDaftar_(props), terisi = botAiAktifList_(props), aktif = props.getProperty('BOT_AI') === 'on' && terisi.length > 0;
   var kuota = Number(props.getProperty('BOT_AI_KUOTA')) || BOT_AI_KUOTA_;
   var barisPv = daftar.map(function (pv) {
-    var ada = !!String(props.getProperty(pv.keyProp) || '').trim();
+    var ada = !!botAiKeyOf_(props, pv);
     var cd = ada && cache.get('ai_cd_' + pv.id);
     var hit = q.d === hari && q.p && q.p[pv.id] ? ' · ' + q.p[pv.id] + 'x' : '';
     return '  - ' + (ada ? (cd ? '⏳' : '✅') : '⚪') + ' *' + pv.nama + '*: ' +
-      (ada ? botAiModelOf_(props, pv) + (cd ? ' _(jeda limit)_' : '') + hit : 'kosong (' + waKode_(pv.keyProp) + ')');
+      (ada ? botAiModelOf_(props, pv) + (cd ? ' _(jeda limit)_' : '') + hit : 'kosong (' + waKode_('iris kunci ' + pv.id + ' <key>') + ')');
   });
   return ['*Tanya IRIS · Multi-AI Gratis*',
     '- Status: ' + (aktif ? '🟢 *aktif*' : '🔴 *mati*') + ' (' + terisi.length + '/' + daftar.length + ' AI terpasang)',
     '- Hari ini: *' + (q.d === hari ? q.n : 0) + '* / ' + kuota + ' pertanyaan' + (q.d === hari && q.last ? ' _(terakhir: ' + q.last + ')_' : ''),
     '- ' + botAiCadangan_(kuota) + ' terakhir disimpan untuk soal proyek',
     '- Urutan failover:'].concat(barisPv, [
-    '', '> ' + [aktif ? 'iris off' : 'iris on', 'iris tes', 'iris kuota <n>', 'iris urutan <list>'].map(waKode_).join(' · ')]).join('\n');
+    '', '> ' + [aktif ? 'iris off' : 'iris on', 'iris tes', 'iris kunci <pv> <key>', 'iris kuota <n>'].map(waKode_).join(' · ')]).join('\n');
 }
 
 // Batas panjang pesan. WhatsApp sendiri menerima sampai ~65.000 huruf; balasan langsung dibatasi 20.000 supaya masih nyaman dibaca.
