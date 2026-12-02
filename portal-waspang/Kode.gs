@@ -599,6 +599,7 @@ function waPcMode_() {
 // Laporan (teks + file Drive yang sudah tersimpan) ke antrean laptop. -> true bila masuk antrean.
 function waEnqueue_(text, saved, grup) {
   try {
+    if (botGrupMati_(grup || '')) return false;   // IRIS dimatikan di grup ini (data tetap aman di sheet & Drive)
     var now = Date.now();
     var job = {
       t: now, n: 0, last: 0, grup: grup || '',
@@ -682,6 +683,7 @@ function waPull_(p) {
     var j;
     try { j = JSON.parse(all[k]); } catch (e) { props.deleteProperty(k); return; }
     if (j.due && j.due > now) return;   // pengingat bot yang belum waktunya
+    if (!j.to && botGrupMati_(j.grup || '')) { props.deleteProperty(k); return; }   // grup dimatikan: jangan kirim antrean grup
     if (now - Math.max(j.t, j.due || 0) > WAQ_MAX_AGE_MS_) {
       console.error('Laporan WA kedaluwarsa (laptop mati > 3 hari), dibuang: ' + k);
       props.deleteProperty(k);
@@ -767,7 +769,11 @@ function waCmdIsi_(p) {
   if (p.chat !== 'group' && !owner) return { status: 'success', reply: '' };
   var hadPrefix = text.charAt(0) === '!' || text.charAt(0) === '/';
   if (hadPrefix) text = text.slice(1).trim();
-  else if (p.chat === 'group') {
+  // Bila IRIS sedang dimatikan di grup ini, IRIS diam total (kecuali WA_OWNER menyalakan/mengecek via !grup / !iris grup).
+  if (p.chat === 'group' && botGrupMati_(p.grup || '')) {
+    if (!(owner && hadPrefix && /^(?:(?:iris\s+)?(?:grup|group)\b)/i.test(text))) return { status: 'success', reply: '' };
+  }
+  if (!hadPrefix && p.chat === 'group') {
     // Pesan grup tanpa "!" yang menyebut IRIS (kata "iris" atau tag nomor IRIS, ditandai gateway): IRIS menyapa balik.
     if (!p.sebut && !/\biris\b/i.test(text)) return { status: 'success', reply: '' };
     var sapa = botSapa_(p, text);
@@ -816,7 +822,7 @@ function waCmdIsi_(p) {
     case 'tim':
       out = owner ? botTimCmd_(arg) : ''; break;
     case 'grup': case 'group':
-      out = owner ? botGrupCmd_(arg) : ''; break;
+      out = owner ? botGrupCmd_(arg, p) : ''; break;
     case 'batas':
       out = owner ? botBatasCmd_(arg) : ''; break;
     case 'stokmin': case 'menipis':
@@ -870,6 +876,7 @@ function waCmdIsi_(p) {
     case 'revisi':
       out = botRevisi_(p, owner, arg); break;
     case 'iris': case 'tanya':   // !iris <pertanyaan> = jawaban AI dari data proyek; admin: iris, iris on/off/kuota/model = pengaturan
+      if (cmd === 'iris' && /^(grup|group)\b/i.test(arg)) { out = owner ? botGrupCmd_(arg.replace(/^\S+\s*/, ''), p) : ''; break; }
       if (cmd === 'iris' && BOT_IRIS_KENALAN_.test(arg)) { out = owner ? botPerkenalan_(p, /\bkirim\b/i.test(arg)) : ''; break; }   // khusus admin
       if (cmd === 'iris' && /^sapa\b/i.test(arg)) { out = owner ? botSapaOrang_(p, arg.replace(/^sapa\s*/i, '')) : ''; if (!out) return { status: 'success', reply: '' }; break; }
       if (cmd === 'iris' && /^(stiker|sticker)\b/i.test(arg)) { out = owner ? botStiker_(p, arg.replace(/^\S+\s*/, '')) : ''; if (!out) return { status: 'success', reply: '' }; break; }
@@ -1121,7 +1128,9 @@ function botPerkenalan_(p, kirim) {
   var teks = s.join('\n');
   if (p.chat === 'group') return teks;
   if (!kirim) return teks + '\n\n━━━━━━━━━━━━━━━━\n_Pratinjau. Ketik_ ' + waKode_('iris perkenalan kirim') + ' _untuk mengirim ke grup._';
-  var grup = [''].concat(Object.keys(botGrupMap_())), now = Date.now(), dft = botStikerDaftar_(),
+  var grup = [''].concat(Object.keys(botGrupMap_())).filter(function (g) { return !botGrupMati_(g); });
+  if (!grup.length) return '⚠️ Semua grup sedang dalam keadaan OFF.';
+  var now = Date.now(), dft = botStikerDaftar_(),
     halo = dft[BOT_STIKER_ATURAN_.kenal] ? BOT_STIKER_ATURAN_.kenal : dft.halo ? 'halo' : '';
   grup.forEach(function (g, i) {
     props.setProperty(WAQ_PREFIX_ + (now + i) + '_kenal' + i, JSON.stringify({ t: now + i, n: 0, last: 0, files: [], to: '', grup: g,
@@ -1151,6 +1160,7 @@ function botStikerDaftar_() {
 }
 // Antrekan satu stiker. tujuan = {to: jid} atau {grup: kunci grup region ('' = grup utama)}.
 function botStikerAntre_(fileId, nama, tujuan, t) {
+  if (!tujuan.to && botGrupMati_(tujuan.grup || '')) return;
   t = t || Date.now();
   PropertiesService.getScriptProperties().setProperty(WAQ_PREFIX_ + t + '_stiker' + Math.floor(Math.random() * 1e6), JSON.stringify({ t: t, n: 0, last: 0,
     files: [{ id: fileId, name: nama + '.webp', stiker: true }], to: tujuan.to || '', grup: tujuan.grup || '', mentions: [], text: '' }));
@@ -1171,7 +1181,8 @@ function botStiker_(p, arg) {
   var id = daftar[m[1]], now = Date.now();
   if (p.chat === 'group') { botStikerAntre_(id, m[1], { to: p.jid }, now); return ''; }
   if (!m[2]) { botStikerAntre_(id, m[1], { to: p.jid }, now); return '🖼️ Pratinjau stiker *' + m[1] + '* menyusul. Ketik ' + waKode_('iris stiker ' + m[1] + ' kirim') + ' untuk ke grup.'; }
-  var grup = [''].concat(Object.keys(botGrupMap_()));
+  var grup = [''].concat(Object.keys(botGrupMap_())).filter(function (g) { return !botGrupMati_(g); });
+  if (!grup.length) return '⚠️ Semua grup sedang dalam keadaan OFF.';
   grup.forEach(function (g, i) { botStikerAntre_(id, m[1], { grup: g }, now + i); });
   return '✅ Stiker *' + m[1] + '* dikirim ke ' + grup.map(function (g) { return 'grup ' + botGrupNama_(g); }).join(' dan ') + '.';
 }
@@ -1996,6 +2007,7 @@ function botJadwal_() {
       // Ada grup region (perintah "grup"): pesan grup dibuat per grup, masing-masing hanya berisi site / tim region itu.
       var ctxs = j.perGrup && botGrupAktif_() ? [''].concat(Object.keys(botGrupMap_())) : [null];
       ctxs.forEach(function (ctx) {
+        if (!j.ownerOnly && botGrupMati_(ctx || '')) return;   // IRIS sedang dimatikan di grup ini
         BOT_GRUP_CTX_ = ctx;
         try {
           var msg = j.build(now);
@@ -2129,9 +2141,11 @@ function botSoreKirim_(jenis) {
   var now = Date.now(), id = jenis === 'siang' ? 'SIANG' : jenis === 'malam' ? 'MALAM' : 'SORE', hasil = [];
   var ctxs = botGrupAktif_() ? [''].concat(Object.keys(botGrupMap_())) : [null];
   ctxs.forEach(function (ctx, i) {
+    var nama = ctx || botGrupNama_('') || 'grup';
+    if (botGrupMati_(ctx || '')) { hasil.push(nama + ': dilewati (IRIS OFF)'); return; }
     BOT_GRUP_CTX_ = ctx;
     try {
-      var msg = botSore_(now, jenis), nama = ctx || botGrupNama_('') || 'grup';
+      var msg = botSore_(now, jenis);
       if (!msg.text) { hasil.push('- ' + nama + ': semua sudah lapor, tidak dikirim'); return; }
       PropertiesService.getScriptProperties().setProperty(WAQ_PREFIX_ + (now + i) + '_sore' + (ctx ? '_' + ctx.toLowerCase().replace(/\W+/g, '') : ''), JSON.stringify({
         t: now + i, n: 0, last: 0, files: [], to: '', grup: ctx || '', mentions: msg.mentions || [], text: waText_(msg.text)
@@ -2551,7 +2565,9 @@ function botCekDaily_(payload) {
     .concat(cek.map(function (x, i) { return (i + 1) + '. ' + x; }))
     .concat([dobel.length ? 'Terkirim dobel? Balas ' + waKode_('!revisi ' + pendek + ' hapus dobel') :
       'Salah input? Balas ' + waKode_('!revisi ' + pendek)]).join('\n'));
-  PropertiesService.getScriptProperties().setProperty(WAQ_PREFIX_ + now + '_cek', JSON.stringify({ t: now, n: 0, last: 0, files: [], mentions: no ? [no] : [], text: text, grup: botGrupSite_(cluster, sow) }));
+  var grpCek = botGrupSite_(cluster, sow);
+  if (botGrupMati_(grpCek)) return;
+  PropertiesService.getScriptProperties().setProperty(WAQ_PREFIX_ + now + '_cek', JSON.stringify({ t: now, n: 0, last: 0, files: [], mentions: no ? [no] : [], text: text, grup: grpCek }));
 }
 
 // ---- BA Ambil dan BA Masuk (Pembelian / Transfer) baru di BA TRANSAKSI (Portal FTTH) diteruskan ke grup. Dicek dari WA_PULL
@@ -2596,9 +2612,11 @@ function botBaBaru_() {
     // PDF BA (dibuat Portal FTTH, kolom File ID) ikut dikirim sebagai dokumen; BA tanpa PDF hanya teks.
     var fid = ix('File ID') >= 0 ? String(r[ix('File ID')] || '').trim() : '';
     var fname = (ix('Nama File PDF') >= 0 ? String(r[ix('Nama File PDF')] || '').trim() : '') || (String(r[ix('ID BA')] || 'BA') + '.pdf');
+    var grpBa = botGrupSite_(r[ix('Name')], r[ix('SOW')]);
+    if (botGrupMati_(grpBa)) return;
     var t = Date.now() + i;
     props.setProperty(WAQ_PREFIX_ + t + '_ba', JSON.stringify({ t: t, n: 0, last: 0, files: fid ? [{ id: fid, name: fname }] : [], mentions: [], text: text.slice(0, 3000),
-      grup: botGrupSite_(r[ix('Name')], r[ix('SOW')]) }));
+      grup: grpBa }));
   });
 }
 
@@ -3892,7 +3910,7 @@ function botLog_(arg) {
 // panduan lengkap : PDF dengan perintah admin dan jadwal ke admin, hanya untuk WA_OWNER dan selalu ke chat pribadi admin.
 // PDF dibuat sekali dari daftar di bawah lalu disimpan di Drive (BOT_PANDUAN / BOT_PANDUAN_ADMIN); versi baru = BOT_PANDUAN_VERSI_ diganti.
 // Script Property opsional BOT_PANDUAN_FILE = ID file PDF di Drive untuk memakai PDF tim buatan sendiri.
-var BOT_PANDUAN_VERSI_ = '2026-12-02-1';
+var BOT_PANDUAN_VERSI_ = '2026-12-02-2';
 // Baris ['#Judul'] = judul kelompok di tabel perintah.
 var BOT_PANDUAN_TIM_ = [
   ['#Cek data proyek'],
@@ -3972,7 +3990,7 @@ var BOT_PANDUAN_ADMIN_ = [
   ['#Sistem'],
   ['status', 'Gateway, antrean pesan, jadwal hari ini, Excel WH, backup terakhir, kesehatan spreadsheet dan error hari ini.', 'status'],
   ['backup', 'Backup spreadsheet FTTH + Waspang ke Drive sekarang.', 'backup'],
-  ['grup', 'Grup WhatsApp per region. ' + '<b>grup pontianak &lt;nama grup WA&gt;</b>: laporan, cek, BA, revisi, Today\'s Plan, pengingat 17:30, rekap Senin / tanggal 1, dan site tanpa laporan untuk site region Pontianak dikirim ke grup itu; region lain tetap ke grup utama. Perintah dari grup region (rekap, mingguan, bulanan) otomatis hanya region itu, tambah <b>semua</b> untuk semua region. <b>grup pontianak pic &lt;nama&gt;</b> = PIC Today\'s Plan; <b>grup pontianak tim &lt;nama&gt;</b> = pindahkan anggota tim yang di-tag 17:30 (bawaan: dari site yang paling sering dilaporkan). <b>grup pontianak hapus</b> = kembali satu grup.', 'grup | grup pontianak Report Pontianak'],
+  ['grup', 'Grup WhatsApp per region + ON/OFF IRIS per grup. <b>grup ptk off / on</b> (atau <b>grup utama off / on</b>): mematikan sementara semua jadwal, laporan WA, BA, dan balasan bot di grup itu tanpa menghapus pengaturan grup dan tanpa melempar laporan ke grup utama (dari dalam grup cukup <b>!grup off / on</b>). <b>grup pontianak &lt;nama grup WA&gt;</b>: atur grup region; <b>grup pontianak pic &lt;nama&gt;</b>; <b>grup pontianak tim &lt;nama&gt;</b>; <b>grup pontianak hapus</b> = hapus pemisahan region.', 'grup | grup ptk off | grup ptk on | grup pontianak Report Pontianak'],
   ['pulihkan', 'Setiap Daily Report dan log foto juga disalin ke tab JURNAL WASPANG (spreadsheet LOG ARSIP). Tiap jam IRIS mencocokkan jurnal dengan spreadsheet Waspang; baris yang hilang (mis. versi spreadsheet dikembalikan) ditulis lagi otomatis dan admin diberi tahu. Perintah ini menjalankan pengecekan sekarang. Laporan yang memang mau dihapus: pakai revisi &lt;site&gt; lalu revisi hapus.', 'pulihkan'],
   ['iris [on | off | tes | kunci | kuota &lt;n&gt; | urutan &lt;list&gt; | model [pv] &lt;id&gt;]', 'Tanya IRIS (!iris, AI gratis dengan failover otomatis Gemini -> Groq). Mendukung GEMINI_API_KEY dan GROQ_API_KEY (atau BOT_AI_KEYS / iris kunci). Bila satu AI kena limit (429), otomatis berpindah ke cadangan. iris tes = uji koneksi.', 'iris | iris tes | iris urutan gemini,groq | iris kuota 1500'],
   ['iris sapa &lt;nama&gt; [| pesannya]', 'IRIS menyapa anggota grup, mis. yang menyapa IRIS saat gateway belum bisa membaca sapaan. Di grup dibalas di grup itu; di chat pribadi dikirim ke grup utama. Disusul stiker sesuai kata.', 'iris sapa Mahmudi | salam kenal IRIS'],
@@ -4897,10 +4915,12 @@ var BOT_SOW_URUT_ = ['Cluster', 'Subfeeder', 'Mainfeeder', 'Hubfeeder', 'Uplink'
 // Singkatan kota (kolom KOTA di DATA BASE). Region (wilayah besar) lewat kalsel / kalbar.
 var BOT_KOTA_ALIAS_ = { bjm: 'banjarmasin', banjar: 'banjarmasin', ptk: 'pontianak', bjb: 'banjarbaru', mtp: 'martapura',
   batola: 'barito kuala', hst: 'hulu sungai tengah', tala: 'tanah laut' };
-var BOT_REGION_ALIAS_ = { kalsel: 'Banjarmasin', kalbar: 'Pontianak' };
+var BOT_REGION_ALIAS_ = { kalsel: 'Banjarmasin', bjm: 'Banjarmasin', kalbar: 'Pontianak', ptk: 'Pontianak' };
 
 // ===================== GRUP WA PER REGION (perintah "grup") =====================
 // Script Property BOT_GRUP_REGION = {"Pontianak": "<nama grup WA>"}. Selama kosong, semua seperti biasa (satu grup).
+// Script Property BOT_GRUP_OFF = {"Pontianak": true} (atau "__utama__": true) untuk mematikan IRIS sementara di grup tertentu
+// tanpa menghapus pengaturan grup dan tanpa melempar laporan region itu ke grup utama.
 // Bila diisi: laporan, cek, BA, revisi, dan jadwal grup untuk site region itu dikirim ke grup region (field "grup" di
 // antrean; gateway mencari grup dari namanya). Site region lain tetap ke grup utama (config.json gateway), yang dianggap
 // region BOT_REGION (bawaan Banjarmasin). Perintah dari grup region otomatis tersaring ke region itu (BOT_GRUP_CTX_).
@@ -4909,6 +4929,24 @@ var BOT_GRUP_CTX_ = null;   // null = tanpa saringan grup; '' = grup utama; 'Pon
 
 function botGrupMap_() {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('BOT_GRUP_REGION') || '{}') || {}; } catch (e) { return {}; }
+}
+function botGrupOffMap_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('BOT_GRUP_OFF') || '{}') || {}; } catch (e) { return {}; }
+}
+function botGrupOffKey_(ctx) {
+  var c = String(ctx || '').trim();
+  return c ? c.toLowerCase() : '__utama__';
+}
+function botGrupMati_(ctx) {
+  var m = botGrupOffMap_(), k = botGrupOffKey_(ctx);
+  return Object.keys(m).some(function (x) { return m[x] && x.toLowerCase() === k; });
+}
+function botGrupSetOff_(ctx, mati) {
+  var props = PropertiesService.getScriptProperties(), m = botGrupOffMap_(), k = botGrupOffKey_(ctx);
+  Object.keys(m).forEach(function (x) { if (x.toLowerCase() === k) delete m[x]; });
+  if (mati) m[ctx ? String(ctx).trim() : '__utama__'] = true;
+  if (Object.keys(m).length) props.setProperty('BOT_GRUP_OFF', JSON.stringify(m));
+  else try { props.deleteProperty('BOT_GRUP_OFF'); } catch (e) {}
 }
 function botGrupAktif_() { return Object.keys(botGrupMap_()).length > 0; }
 // Nama region (dari DATA BASE) -> kunci grup region yang diatur ('' = grup utama).
@@ -4966,8 +5004,8 @@ function botTimGrup_(ctx) {
   return out;
 }
 
-// grup | grup <region> <nama grup WA> | grup <region> hapus | grup <region> pic <nama> | grup <region|utama> tim <nama>
-function botGrupCmd_(arg) {
+// grup | grup <region|utama> on|off | grup <region> <nama grup WA> | grup <region> hapus | grup <region> pic <nama> | grup <region|utama> tim <nama>
+function botGrupCmd_(arg, p) {
   var props = PropertiesService.getScriptProperties(), map = botGrupMap_(), utama = botGrupNama_(''), m;
   var regions = [], km = botKotaMap_();
   Object.keys(km.regName).forEach(function (n) { var r = km.regName[n]; if (regions.indexOf(r) < 0) regions.push(r); });
@@ -4976,12 +5014,34 @@ function botGrupCmd_(arg) {
     if (BOT_REGION_ALIAS_[w]) w = BOT_REGION_ALIAS_[w].toLowerCase();
     return regions.concat(Object.keys(map)).filter(function (r) { return r.toLowerCase() === w; })[0] || '';
   };
+  // Pintasan dari dalam grup: "!grup off" / "!grup on" (otomatis berlaku untuk grup tempat perintah diketik).
+  if ((m = arg.match(/^(on|nyala|nyalakan|aktif|aktifkan|off|mati|matikan)$/i)) && p && p.chat === 'group') {
+    var curCtx = p.grup || '', matiCur = /^(off|mati|matikan)$/i.test(m[1]);
+    botGrupSetOff_(curCtx, matiCur);
+    var labelCur = curCtx ? 'region *' + curCtx + '*' : 'utama (*' + utama + '*)';
+    return matiCur
+      ? '🔴 *IRIS dimatikan* di grup ' + labelCur + '.\n> Jadwal, laporan otomatis, BA, dan balasan bot di grup ini dihentikan sementara (data portal tetap tersimpan). Nyalakan lagi: ' + waKode_('grup ' + (curCtx ? curCtx.toLowerCase() : 'utama') + ' on')
+      : '🟢 *IRIS diaktifkan kembali* di grup ' + labelCur + '.';
+  }
+  if ((m = arg.match(/^(\S+)\s+(on|nyala|nyalakan|aktif|aktifkan|off|mati|matikan)$/i))) {
+    var wT = m[1], matiT = /^(off|mati|matikan)$/i.test(m[2]);
+    var isUtamaT = /^(utama|bawaan|banjarmasin|kalsel|bjm)$/i.test(wT) || cariRegion(wT).toLowerCase() === utama.toLowerCase();
+    var targetT = isUtamaT ? '' : cariRegion(wT);
+    if (!isUtamaT && (!targetT || !map[targetT])) {
+      return 'Grup region "' + wT + '" belum diatur. Daftar grup aktif: ' + (['utama'].concat(Object.keys(map)).join(', ')) + '.';
+    }
+    botGrupSetOff_(targetT, matiT);
+    var labelT = targetT ? 'region *' + targetT + '* (' + map[targetT] + ')' : 'utama (*' + utama + '*)';
+    return matiT
+      ? '🔴 *IRIS dimatikan (OFF)* di grup ' + labelT + '.\n> Jadwal otomatis, laporan WA, BA, dan perintah bot di grup ini dihentikan sementara (pengaturan grup tetap tersimpan, data portal tetap aman di sheet & Drive).\n> Nyalakan lagi: ' + waKode_('grup ' + (targetT ? targetT.toLowerCase() : 'utama') + ' on')
+      : '🟢 *IRIS diaktifkan (ON)* di grup ' + labelT + '.';
+  }
   if ((m = arg.match(/^(\S+)\s+tim\s+(.+)$/i))) {
     var tim = botTim_(), nm = Object.keys(tim).filter(function (n) { return n.toLowerCase() === m[2].trim().toLowerCase(); })[0];
     if (!nm) return 'Nama "' + m[2].trim() + '" belum ada di daftar tim. Tambah dulu: ' + waKode_('tim <nama> <nomor WA>') + '.';
-    var tg = /^(utama|bawaan|banjarmasin|kalsel)$/i.test(m[1]) || cariRegion(m[1]) === utama ? '' : cariRegion(m[1]);
+    var tg = /^(utama|bawaan|banjarmasin|kalsel|bjm)$/i.test(m[1]) || cariRegion(m[1]) === utama ? '' : cariRegion(m[1]);
     if (tg && !map[tg]) return 'Grup region ' + tg + ' belum diatur. Atur dulu: ' + waKode_('grup ' + tg.toLowerCase() + ' <nama grup WA>') + '.';
-    if (!tg && !/^(utama|bawaan|banjarmasin|kalsel)$/i.test(m[1]) && cariRegion(m[1]) !== utama) return 'Region "' + m[1] + '" tidak dikenal.';
+    if (!tg && !/^(utama|bawaan|banjarmasin|kalsel|bjm)$/i.test(m[1]) && cariRegion(m[1]) !== utama) return 'Region "' + m[1] + '" tidak dikenal.';
     var atur = {};
     try { atur = JSON.parse(props.getProperty('BOT_TIM_GRUP') || '{}') || {}; } catch (e) {}
     atur[nm] = tg;
@@ -4994,11 +5054,12 @@ function botGrupCmd_(arg) {
     props.setProperty('BOT_PIC_' + rp.toUpperCase(), m[2].trim().slice(0, 60));
     return 'PIC Today\'s Plan grup ' + rp + ': ' + m[2].trim().slice(0, 60);
   }
-  if ((m = arg.match(/^(\S+)\s+(hapus|matikan|off)$/i))) {
+  if ((m = arg.match(/^(\S+)\s+hapus$/i))) {
     var rh = cariRegion(m[1]);
     if (!rh || !map[rh]) return 'Grup region "' + m[1] + '" memang belum diatur.';
     delete map[rh];
     props.setProperty('BOT_GRUP_REGION', JSON.stringify(map));
+    botGrupSetOff_(rh, false);
     return 'Grup region ' + rh + ' dihapus. Laporan dan jadwal region ' + rh + ' kembali ke grup utama.';
   }
   if ((m = arg.match(/^(\S+)\s+(.+)$/))) {
@@ -5010,15 +5071,19 @@ function botGrupCmd_(arg) {
     return '✅ Grup region ' + r + ': *' + map[r] + '*\nLaporan, cek Daily Report, BA, revisi, Today\'s Plan, pengingat 17:30, rekap Senin / tanggal 1, dan site tanpa laporan untuk region ' + r +
       ' sekarang dikirim ke grup itu. Pastikan nomor IRIS sudah jadi anggota grup dan namanya persis sama.\n> Butuh IRIS Gateway versi terbaru; gateway lama tetap mengirim ke grup utama.';
   }
-  if (arg) return 'Contoh: ' + waKode_('grup pontianak Report Pontianak') + ', ' + waKode_('grup pontianak hapus') + ', ' + waKode_('grup pontianak pic Andi') + ', ' + waKode_('grup pontianak tim Andi') + '.';
-  var timG = botTimGrupSemua_(), baris = ['*Grup WA per region*', '- Utama (' + utama + '): grup di config.json gateway'];
-  Object.keys(map).sort().forEach(function (k) { baris.push('- ' + k + ': *' + map[k] + '*' + (props.getProperty('BOT_PIC_' + k.toUpperCase()) ? ' · PIC ' + props.getProperty('BOT_PIC_' + k.toUpperCase()) : '')); });
+  if (arg) return 'Contoh: ' + waKode_('grup ptk off') + ', ' + waKode_('grup ptk on') + ', ' + waKode_('grup pontianak Report Pontianak') + ', ' + waKode_('grup pontianak hapus') + ', ' + waKode_('grup pontianak pic Andi') + ', ' + waKode_('grup pontianak tim Andi') + '.';
+  var timG = botTimGrupSemua_(), baris = ['*Grup WA per region*',
+    '- ' + (botGrupMati_('') ? '🔴 *OFF*' : '🟢 aktif') + ' · Utama (' + utama + '): grup di config.json gateway'];
+  Object.keys(map).sort().forEach(function (k) {
+    baris.push('- ' + (botGrupMati_(k) ? '🔴 *OFF*' : '🟢 aktif') + ' · ' + k + ': *' + map[k] + '*' + (props.getProperty('BOT_PIC_' + k.toUpperCase()) ? ' · PIC ' + props.getProperty('BOT_PIC_' + k.toUpperCase()) : ''));
+  });
   if (!Object.keys(map).length) baris.push('_Belum ada grup region. Semua laporan ke grup utama._', 'Atur: ' + waKode_('grup pontianak <nama grup WA>'));
   else {
     var per = {};
     Object.keys(timG).forEach(function (n) { var g = timG[n] || ''; (per[g] = per[g] || []).push(n); });
     baris.push('', '*Tim yang di-tag 17:30*');
     [''].concat(Object.keys(map).sort()).forEach(function (g) { baris.push('- ' + (g || 'Utama') + ': ' + ((per[g] || []).sort().join(', ') || '-')); });
+    baris.push('> On/Off IRIS di grup: ' + waKode_('grup ptk off') + ' / ' + waKode_('grup ptk on') + ' (atau ' + waKode_('grup utama off') + ')');
     baris.push('> Pindah tim: ' + waKode_('grup pontianak tim <nama>') + ' / ' + waKode_('grup utama tim <nama>'));
   }
   return baris.join('\n');
