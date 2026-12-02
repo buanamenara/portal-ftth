@@ -1389,11 +1389,8 @@ function botAiSite_(t) {
 function botAiSatu_(pv, key, model, sistem, tanya, maxTok) {
   var url = pv.url, headers = {}, payload, r;
   if (pv.type === 'gemini') {
-    // Kunci berawalan "AQ." memakai Vertex AI Express Mode (aiplatform.googleapis.com); "AIza..." memakai Google AI Studio.
-    var baseGem = /^AQ\./.test(key)
-      ? 'https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent'
-      : pv.url;
-    url = baseGem.replace('{model}', encodeURIComponent(model));
+    // Baik kunci standar (AIza...) maupun Auth Key baru Google AI Studio (AQ.... sejak Mei 2026) memakai generativelanguage.googleapis.com.
+    url = pv.url.replace('{model}', encodeURIComponent(model));
     headers['x-goog-api-key'] = key;
     // Gemini 3.5+/3.8+ menolak parameter sampling lama (temperature/top_p/top_k), cukup maxOutputTokens.
     payload = {
