@@ -966,41 +966,24 @@ function botMenuPilih_(p, owner, label) {
   return r;
 }
 
-// ---- !iris <pertanyaan> (alias !tanya): jawaban AI multi-provider gratis dengan failover otomatis. ----
-// Script Property kunci AI (isi minimal satu; makin banyak makin kebal batas gratis, jangan ditulis di repo):
-//   GROQ_API_KEY       (console.groq.com)          - gratis ~1.000/hari
-//   GEMINI_API_KEY     (aistudio.google.com/apikey)- gratis tanpa kartu kredit
-//   SAMBANOVA_API_KEY  (cloud.sambanova.ai)        - gratis tanpa kartu kredit
-//   MISTRAL_API_KEY    (console.mistral.ai)        - gratis Free Mode tanpa kartu kredit
-//   OPENROUTER_API_KEY (openrouter.ai/keys)        - router otomatis model :free
-//   CEREBRAS_API_KEY   (cloud.cerebras.ai)         - ekstra opsional
+// ---- !iris <pertanyaan> (alias !tanya): jawaban AI gratis dengan failover otomatis (Gemini -> Groq). ----
+// Script Property kunci AI (isi minimal satu di BOT_AI_KEYS atau satuan, jangan ditulis di repo):
+//   GEMINI_API_KEY (aistudio.google.com/apikey) - utama, gratis Free Tier tanpa kartu kredit
+//   GROQ_API_KEY   (console.groq.com)           - cadangan, gratis selama tersedia
 // Pengaturan lain: BOT_AI = 'on' | 'off' (bawaan mati), BOT_AI_KUOTA (pertanyaan/hari, bawaan 500),
-// BOT_AI_URUTAN (mis. 'groq,gemini,sambanova,mistral,openrouter,cerebras'), BOT_AI_MODEL (Groq) atau
-// BOT_AI_MODEL_<PROVIDER> (mis. BOT_AI_MODEL_GEMINI). Hitungan harian di BOT_AI_HARI.
+// BOT_AI_URUTAN (bawaan 'gemini,groq'), BOT_AI_MODEL (Groq) atau BOT_AI_MODEL_<PROVIDER>. Hitungan harian di BOT_AI_HARI.
 // Angka tetap dihitung IRIS dengan fungsi perintah yang sudah ada (progres, rekap, stok, BA); AI hanya merangkai jawaban dari
-// data itu. Nomor HP dibuang sebelum data dikirim ke AI. Admin: iris, iris on, iris off, iris tes, iris kuota <n>, iris model, iris urutan.
+// data itu. Nomor HP dibuang sebelum data dikirim ke AI. Admin: iris, iris on, iris off, iris tes, iris kunci, iris kuota <n>, iris model, iris urutan.
 var BOT_AI_URL_ = 'https://api.groq.com/openai/v1/chat/completions';
 var BOT_AI_MODEL_ = 'openai/gpt-oss-120b', BOT_AI_KUOTA_ = 500, BOT_AI_BLOK_MAX_ = 5000, BOT_AI_DATA_MAX_ = 12000;
 var BOT_AI_CD_DETIK_ = 180;
 var BOT_AI_PROVIDERS_ = [
-  { id: 'groq', nama: 'Groq', keyProp: 'GROQ_API_KEY', modelProp: 'BOT_AI_MODEL_GROQ',
-    type: 'openai', url: 'https://api.groq.com/openai/v1/chat/completions',
-    model: 'openai/gpt-oss-120b', fallbackModel: 'llama-3.3-70b-versatile', daftar: 'console.groq.com' },
   { id: 'gemini', nama: 'Gemini', keyProp: 'GEMINI_API_KEY', modelProp: 'BOT_AI_MODEL_GEMINI',
     type: 'gemini', url: 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
     model: 'gemini-3.5-flash-lite', fallbackModel: 'gemini-3.8-flash', daftar: 'aistudio.google.com/apikey' },
-  { id: 'sambanova', nama: 'SambaNova', keyProp: 'SAMBANOVA_API_KEY', modelProp: 'BOT_AI_MODEL_SAMBANOVA',
-    type: 'openai', url: 'https://api.sambanova.ai/v1/chat/completions',
-    model: 'gpt-oss-120b', fallbackModel: 'gemma-4-31B-it', daftar: 'cloud.sambanova.ai' },
-  { id: 'mistral', nama: 'Mistral', keyProp: 'MISTRAL_API_KEY', modelProp: 'BOT_AI_MODEL_MISTRAL',
-    type: 'openai', url: 'https://api.mistral.ai/v1/chat/completions',
-    model: 'mistral-small-latest', fallbackModel: '', daftar: 'console.mistral.ai' },
-  { id: 'openrouter', nama: 'OpenRouter', keyProp: 'OPENROUTER_API_KEY', modelProp: 'BOT_AI_MODEL_OPENROUTER',
-    type: 'openai', url: 'https://openrouter.ai/api/v1/chat/completions',
-    model: 'openrouter/free', fallbackModel: '', daftar: 'openrouter.ai/keys' },
-  { id: 'cerebras', nama: 'Cerebras', keyProp: 'CEREBRAS_API_KEY', modelProp: 'BOT_AI_MODEL_CEREBRAS',
-    type: 'openai', url: 'https://api.cerebras.ai/v1/chat/completions',
-    model: 'gpt-oss-120b', fallbackModel: 'qwen-3.8-27b', daftar: 'cloud.cerebras.ai' }
+  { id: 'groq', nama: 'Groq', keyProp: 'GROQ_API_KEY', modelProp: 'BOT_AI_MODEL_GROQ',
+    type: 'openai', url: 'https://api.groq.com/openai/v1/chat/completions',
+    model: 'openai/gpt-oss-120b', fallbackModel: 'openai/gpt-oss-20b', daftar: 'console.groq.com' }
 ];
 var BOT_AI_PENGATURAN_ = /^((on|off|nyala|mati|aktif|tes|test)|kuota\s+\d+|model\s+\S+(?:\s+\S+)?|urutan\s+\S+|kunci(?:\s+[\s\S]*)?)?$/i;
 var BOT_AI_UMUM_ = ['cluster', 'site', 'fwa', 'uplink', 'mainfeeder', 'subfeeder', 'hubfeeder', 'jalan', 'desa', 'kec', 'kel', 'line'];
@@ -1602,7 +1585,7 @@ function botAiCmd_(arg, p) {
     }
   } else if (a) {
     return '*Pengaturan Tanya IRIS*\n' + ['iris', 'iris on', 'iris off', 'iris tes', 'iris kunci gemini <api_key>', 'iris kuota 1500',
-      'iris urutan gemini,groq,sambanova,mistral,openrouter', 'iris model gemini gemini-3.8-flash'].map(function (x) { return '- ' + waKode_(x); }).join('\n');
+      'iris urutan gemini,groq', 'iris model gemini gemini-3.8-flash'].map(function (x) { return '- ' + waKode_(x); }).join('\n');
   }
   var q = {}, hari = botWita_(Date.now(), 'yyyy-MM-dd'), cache = CacheService.getScriptCache();
   try { q = JSON.parse(props.getProperty('BOT_AI_HARI') || '{}') || {}; } catch (e) {}
@@ -3991,7 +3974,7 @@ var BOT_PANDUAN_ADMIN_ = [
   ['backup', 'Backup spreadsheet FTTH + Waspang ke Drive sekarang.', 'backup'],
   ['grup', 'Grup WhatsApp per region. ' + '<b>grup pontianak &lt;nama grup WA&gt;</b>: laporan, cek, BA, revisi, Today\'s Plan, pengingat 17:30, rekap Senin / tanggal 1, dan site tanpa laporan untuk site region Pontianak dikirim ke grup itu; region lain tetap ke grup utama. Perintah dari grup region (rekap, mingguan, bulanan) otomatis hanya region itu, tambah <b>semua</b> untuk semua region. <b>grup pontianak pic &lt;nama&gt;</b> = PIC Today\'s Plan; <b>grup pontianak tim &lt;nama&gt;</b> = pindahkan anggota tim yang di-tag 17:30 (bawaan: dari site yang paling sering dilaporkan). <b>grup pontianak hapus</b> = kembali satu grup.', 'grup | grup pontianak Report Pontianak'],
   ['pulihkan', 'Setiap Daily Report dan log foto juga disalin ke tab JURNAL WASPANG (spreadsheet LOG ARSIP). Tiap jam IRIS mencocokkan jurnal dengan spreadsheet Waspang; baris yang hilang (mis. versi spreadsheet dikembalikan) ditulis lagi otomatis dan admin diberi tahu. Perintah ini menjalankan pengecekan sekarang. Laporan yang memang mau dihapus: pakai revisi &lt;site&gt; lalu revisi hapus.', 'pulihkan'],
-  ['iris [on | off | tes | kuota &lt;n&gt; | urutan &lt;list&gt; | model [pv] &lt;id&gt;]', 'Tanya IRIS (!iris, AI multi-provider gratis dengan failover otomatis). Mendukung GROQ_API_KEY, GEMINI_API_KEY, SAMBANOVA_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY, dan CEREBRAS_API_KEY di Script Properties. Bila satu AI kena limit (429), otomatis berpindah ke AI berikutnya. iris tes = uji koneksi semua kunci yang terisi.', 'iris | iris tes | iris urutan gemini,groq | iris kuota 1500'],
+  ['iris [on | off | tes | kunci | kuota &lt;n&gt; | urutan &lt;list&gt; | model [pv] &lt;id&gt;]', 'Tanya IRIS (!iris, AI gratis dengan failover otomatis Gemini -> Groq). Mendukung GEMINI_API_KEY dan GROQ_API_KEY (atau BOT_AI_KEYS / iris kunci). Bila satu AI kena limit (429), otomatis berpindah ke cadangan. iris tes = uji koneksi.', 'iris | iris tes | iris urutan gemini,groq | iris kuota 1500'],
   ['iris sapa &lt;nama&gt; [| pesannya]', 'IRIS menyapa anggota grup, mis. yang menyapa IRIS saat gateway belum bisa membaca sapaan. Di grup dibalas di grup itu; di chat pribadi dikirim ke grup utama. Disusul stiker sesuai kata.', 'iris sapa Mahmudi | salam kenal IRIS'],
   ['iris stiker jadwal / otomatis on|off', 'Stiker otomatis: setelah Today\'s Plan 07:00 (Senin/Sabtu gaspol, Selasa/Kamis semangat, Rabu/Jumat hatihati), rekap mingguan dan bulanan (mantap), 12:00 dan 19:00 (ingat, hanya bila ada yang belum lapor), 17:30 (ingat bila ada yang belum lapor, terimakasih bila semua sudah), Daily Report pertama tiap grup per hari (laporanmasuk), perkenalan (perkenalan), dan saat IRIS disapa (sesuai kata: makasih, wkwk, ngopi, otw, siap, ...). Stiker yang filenya belum ada dilewati.', 'iris stiker jadwal | iris stiker otomatis off'],
   ['iris stiker [&lt;nama&gt; [kirim]]', 'Stiker IRIS dari folder Drive IRIS Stiker (file .webp). iris stiker = daftar. Di grup langsung terkirim ke grup itu; di chat pribadi dikirim ke chat itu dulu, tambah kirim untuk ke grup utama dan grup region. Perkenalan (iris perkenalan kirim) otomatis disusul stiker halo bila ada.', 'iris stiker | iris stiker mantap | iris stiker halo kirim'],
