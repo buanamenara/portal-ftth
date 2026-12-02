@@ -8,7 +8,7 @@ di commit yang sama dengan perubahannya. Repo ini publik: tanpa rahasia, nomor H
 <!-- LIVE:START -->
 | Project | Versi live | Waktu (WITA) | Commit | Keterangan |
 |---|---|---|---|---|
-| waspang | @167 | 2026-12-02 17:12 | 4b640da | fix(waspang): keep AI Studio AQ. auth keys on generativelanguage.googleapis.com |
+| waspang | @168 | 2026-12-02 17:20 | 7d1652d | chore(waspang): simplify IRIS AI providers to Gemini (primary) -> Groq (backup) |
 | ftth | @275 | 2026-11-22 09:25 | 4bbaea8 | fix(waspang,ftth): harden edge cases in Kurva S, sharedPlanMem, botJadwal, and logging |
 | gateway | @26 | 2026-11-18 10:05 | 9156bdc | Merge pull request #126 from buanamenara/gateway-login-segar |
 <!-- LIVE:END -->
@@ -246,6 +246,7 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 
 ## Riwayat deploy *(otomatis, terbaru di atas)*
 <!-- LOG:START -->
+- 2026-12-02 17:20 · **waspang @168** · 7d1652d · chore(waspang): simplify IRIS AI providers to Gemini (primary) -> Groq (backup) · GitHub Actions
 - 2026-12-02 17:12 · **waspang @167** · 4b640da · fix(waspang): keep AI Studio AQ. auth keys on generativelanguage.googleapis.com · GitHub Actions
 - 2026-12-02 16:58 · **waspang @166** · 3a0a326 · fix(waspang): auto-route Vertex Express AQ. Gemini keys, ignore BOT_AI_KEYS placeholders, · GitHub Actions
 - 2026-12-02 16:52 · **waspang @165** · cbdeaea · fix(waspang): support multi-line 'iris kunci' and block API keys from ever falling through · GitHub Actions
