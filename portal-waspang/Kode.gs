@@ -1012,7 +1012,8 @@ function botAiKeysMap_(props) {
     if (j && typeof j === 'object') {
       Object.keys(j).forEach(function (k) {
         var v = String(j[k] || '').trim();
-        if (v) out[String(k).toLowerCase()] = v;
+        // Abaikan placeholder contoh (mis. "ISI_KEY", "gsk_...", "<API_KEY>") agar tidak menimpa kunci asli.
+        if (v && !/^(isi_key|your_|<.*>|\.\.\.)|\.\.\.$/.test(v.toLowerCase())) out[String(k).toLowerCase()] = v;
       });
     }
   } catch (e) {}
@@ -1388,7 +1389,11 @@ function botAiSite_(t) {
 function botAiSatu_(pv, key, model, sistem, tanya, maxTok) {
   var url = pv.url, headers = {}, payload, r;
   if (pv.type === 'gemini') {
-    url = pv.url.replace('{model}', encodeURIComponent(model));
+    // Kunci berawalan "AQ." memakai Vertex AI Express Mode (aiplatform.googleapis.com); "AIza..." memakai Google AI Studio.
+    var baseGem = /^AQ\./.test(key)
+      ? 'https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent'
+      : pv.url;
+    url = baseGem.replace('{model}', encodeURIComponent(model));
     headers['x-goog-api-key'] = key;
     // Gemini 3.5+/3.8+ menolak parameter sampling lama (temperature/top_p/top_k), cukup maxOutputTokens.
     payload = {
@@ -1544,10 +1549,15 @@ function botAiCmd_(arg, p) {
       try { CacheService.getScriptCache().remove('ai_cd_' + pvK.id); } catch (e) {}
       var mdlK = botAiModelOf_(props, pvK), t0K = Date.now();
       var resK = botAiSatu_(pvK, valK, mdlK, 'Balas tepat satu kata: OK', 'Tes koneksi', 32), msK = Date.now() - t0K;
+      if (!resK.ok && !resK.authErr && pvK.fallbackModel && pvK.fallbackModel !== mdlK) {
+        var r2K = botAiSatu_(pvK, valK, pvK.fallbackModel, 'Balas tepat satu kata: OK', 'Tes koneksi', 32);
+        if (r2K.ok) { resK = r2K; mdlK = pvK.fallbackModel; msK = Date.now() - t0K; }
+      }
+      var detK = resK.detail ? ' — ' + String(resK.detail).replace(/[\r\n]+/g, ' ').slice(0, 70) : '';
       if (resK.ok) hasilK.push('✅ *' + pvK.nama + '* tersimpan & terhubung (' + mdlK + ', ' + msK + ' ms)');
       else if (resK.rateLimit) hasilK.push('⏳ *' + pvK.nama + '* tersimpan, tapi sedang limit 429');
-      else if (resK.authErr) hasilK.push('🔑 *' + pvK.nama + '* tersimpan, tapi ditolak (kode ' + resK.code + ')');
-      else hasilK.push('⚠️ *' + pvK.nama + '* tersimpan, uji gagal (kode ' + resK.code + ')');
+      else if (resK.authErr) hasilK.push('🔑 *' + pvK.nama + '* tersimpan, tapi ditolak (' + resK.code + detK + ')');
+      else hasilK.push('⚠️ *' + pvK.nama + '* tersimpan, uji gagal (' + resK.code + detK + ')');
     });
     if (adaUbah) props.setProperty('BOT_AI_KEYS', JSON.stringify(mapK));
     return hasilK.join('\n');
@@ -1558,15 +1568,20 @@ function botAiCmd_(arg, p) {
     siap.forEach(function (pv) {
       var key = botAiKeyOf_(props, pv), mdl = botAiModelOf_(props, pv), t0 = Date.now();
       var res = botAiSatu_(pv, key, mdl, 'Balas tepat satu kata: OK', 'Tes koneksi', 32), ms = Date.now() - t0;
+      if (!res.ok && !res.authErr && pv.fallbackModel && pv.fallbackModel !== mdl) {
+        var r2 = botAiSatu_(pv, key, pv.fallbackModel, 'Balas tepat satu kata: OK', 'Tes koneksi', 32);
+        if (r2.ok) { res = r2; mdl = pv.fallbackModel; ms = Date.now() - t0; }
+      }
+      var det = res.detail ? ' — ' + String(res.detail).replace(/[\r\n]+/g, ' ').slice(0, 70) : '';
       if (res.ok) {
         try { cache.remove('ai_cd_' + pv.id); } catch (e) {}
         baris.push('- ✅ *' + pv.nama + '* (' + mdl + ') · ' + ms + ' ms');
       } else if (res.rateLimit) {
         baris.push('- ⏳ *' + pv.nama + '* (' + mdl + ') · limit 429');
       } else if (res.authErr) {
-        baris.push('- 🔑 *' + pv.nama + '* (' + mdl + ') · kunci ditolak (' + res.code + ')');
+        baris.push('- 🔑 *' + pv.nama + '* (' + mdl + ') · ditolak (' + res.code + det + ')');
       } else {
-        baris.push('- ❌ *' + pv.nama + '* (' + mdl + ') · kode ' + res.code);
+        baris.push('- ❌ *' + pv.nama + '* (' + mdl + ') · kode ' + res.code + det);
       }
     });
     return baris.join('\n');
