@@ -9,7 +9,7 @@ di commit yang sama dengan perubahannya. Repo ini publik: tanpa rahasia, nomor H
 | Project | Versi live | Waktu (WITA) | Commit | Keterangan |
 |---|---|---|---|---|
 | waspang | @169 | 2026-12-02 17:53 | 6b39cde | feat(waspang): add per-group IRIS ON/OFF toggle (grup ptk off/on, !grup off/on) |
-| ftth | @275 | 2026-11-22 09:25 | 4bbaea8 | fix(waspang,ftth): harden edge cases in Kurva S, sharedPlanMem, botJadwal, and logging |
+| ftth | @276 | 2026-12-02 18:04 | a099bc3 | feat(ftth): upgrade FORM ATP to multi-site 1-PDF format matching new RPM template |
 | gateway | @26 | 2026-11-18 10:05 | 9156bdc | Merge pull request #126 from buanamenara/gateway-login-segar |
 <!-- LIVE:END -->
 
@@ -252,6 +252,7 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 
 ## Riwayat deploy *(otomatis, terbaru di atas)*
 <!-- LOG:START -->
+- 2026-12-02 18:04 · **ftth @276** · a099bc3 · feat(ftth): upgrade FORM ATP to multi-site 1-PDF format matching new RPM template · GitHub Actions
 - 2026-12-02 17:53 · **waspang @169** · 6b39cde · feat(waspang): add per-group IRIS ON/OFF toggle (grup ptk off/on, !grup off/on) · GitHub Actions
 - 2026-12-02 17:20 · **waspang @168** · 7d1652d · chore(waspang): simplify IRIS AI providers to Gemini (primary) -> Groq (backup) · GitHub Actions
 - 2026-12-02 17:12 · **waspang @167** · 4b640da · fix(waspang): keep AI Studio AQ. auth keys on generativelanguage.googleapis.com · GitHub Actions
