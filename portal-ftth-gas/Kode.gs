@@ -6370,8 +6370,21 @@ var ATP_SHEET_NAME = 'FORM ATP';
 var ATP_FOLDER_NAME = 'FORM ATP RPM BMI';
 var ATP_HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
 var ATP_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-var ATP_DEF = { rekening: 'BCA 0600905317 (A.n BARCALONA HUSEN)', pengaju: 'Barcalona Husen', penyetuju: 'Jeffri Kusuma', rpm: 'Ramadhani' };
+var ATP_DEF = {
+  rekening: 'BCA 0600905317 (A.n BARCALONA HUSEN)',
+  pengaju: 'Barcalona Husen',
+  penyetuju: 'Jeffri Kusuma',
+  rpm: 'Ramadhani',
+  jabatan: 'RPM / Pihak PT. BMI',
+  kotaBuat: 'Banjarmasin',
+  keperluan: 'Kegiatan ATP / Entertain'
+};
 
+function atpEsc_(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  });
+}
 function atpTgl_(iso, label) {
   var p = String(iso || '').split('-');
   if (p.length !== 3 || p[0].length !== 4) throw new Error(label + ' belum diisi atau formatnya salah.');
@@ -6380,31 +6393,75 @@ function atpTgl_(iso, label) {
   return { iso: iso, date: d, hari: ATP_HARI[d.getDay()], tgl: p[2], bulan: ATP_BULAN[d.getMonth()], tahun: p[0] };
 }
 function atpHariTgl_(t) {
-  return t.hari.toUpperCase() + ' / ' + t.tgl + ' / ' + t.bulan.toUpperCase() + ' / ' + t.tahun;
+  return t.hari + ', ' + t.tgl + ' ' + t.bulan + ' ' + t.tahun;
+}
+function atpTglTeks_(t) {
+  return t.tgl + ' ' + t.bulan + ' ' + t.tahun;
 }
 function atpRp_(n) {
   var s = String(Math.round(Number(n) || 0)), out = '';
   while (s.length > 3) { out = '.' + s.slice(-3) + out; s = s.slice(0, -3); }
   return s + out;
 }
+function atpRentang_(sites) {
+  var uniq = [], seen = {};
+  sites.forEach(function (s) {
+    if (!seen[s.atp.iso]) { seen[s.atp.iso] = true; uniq.push(s.atp); }
+  });
+  uniq.sort(function (a, b) { return a.date - b.date; });
+  if (uniq.length === 1) return atpHariTgl_(uniq[0]);
+  return atpTglTeks_(uniq[0]) + ' s/d ' + atpTglTeks_(uniq[uniq.length - 1]);
+}
 function atpNorm_(data) {
   data = data || {};
   var aju = atpTgl_(data.tglAju, 'Tanggal pengajuan');
-  var atp = atpTgl_(data.tglAtp, 'Tanggal ATP');
-  var selisih = Math.round((atp.date - aju.date) / 86400000);
-  if (selisih < 0) throw new Error('Tanggal pengajuan tidak boleh setelah tanggal ATP.');
-  var cluster = baClean_(data.cluster);
-  if (!cluster) throw new Error('Cluster / site belum diisi.');
-  var b1 = Math.round(Number(data.nominal1) || 0);
-  var b2 = Math.round(Number(data.nominal2) || 0);
-  if (b1 < 0 || b2 < 0 || b1 + b2 <= 0) throw new Error('Nominal entertain belum diisi.');
+  var rawSites = (Array.isArray(data.sites) && data.sites.length)
+    ? data.sites
+    : [{
+      kota: data.regionSite,
+      cluster: data.cluster,
+      tglAtp: data.tglAtp,
+      nominal1: data.nominal1,
+      nominal2: data.nominal2
+    }];
+  if (rawSites.length > 50) throw new Error('Maksimal 50 site dalam satu FORM ATP.');
+  var defKota = baClean_(data.regionSite) || 'BANJARMASIN';
+  var sites = [], b1Total = 0, b2Total = 0, minSelisih = null, earliestAtp = null, kotaUniq = [], kotaSeen = {};
+  rawSites.forEach(function (r, idx) {
+    r = r || {};
+    var no = idx + 1;
+    var cluster = baClean_(r.cluster);
+    if (!cluster) throw new Error('Baris site #' + no + ': Cluster / SF / MF belum diisi.');
+    var atp = atpTgl_(r.tglAtp, 'Tanggal Survey / ATP baris #' + no);
+    var selisih = Math.round((atp.date - aju.date) / 86400000);
+    if (selisih < 0) throw new Error('Baris site #' + no + ': Tanggal pengajuan tidak boleh setelah tanggal ATP.');
+    if (minSelisih === null || selisih < minSelisih) minSelisih = selisih;
+    if (!earliestAtp || atp.date < earliestAtp.date) earliestAtp = atp;
+    var b1 = Math.round(Number(r.nominal1) || 0);
+    var b2 = Math.round(Number(r.nominal2) || 0);
+    if (b1 < 0 || b2 < 0 || b1 + b2 <= 0) throw new Error('Baris site #' + no + ': Dana ATP belum diisi.');
+    var kota = baClean_(r.kota) || defKota;
+    if (!kotaSeen[kota.toLowerCase()]) { kotaSeen[kota.toLowerCase()] = true; kotaUniq.push(kota); }
+    b1Total += b1;
+    b2Total += b2;
+    sites.push({ no: no, kota: kota, cluster: cluster, atp: atp, b1: b1, b2: b2, total: b1 + b2 });
+  });
   var warnings = [];
-  if (selisih < 3) warnings.push('Pengajuan kurang dari H-3 sebelum tanggal ATP (aturan: wajib diajukan H-3).');
+  if (minSelisih !== null && minSelisih < 3) warnings.push('Pengajuan kurang dari H-3 sebelum tanggal ATP (aturan: wajib diajukan H-3).');
+  var total = b1Total + b2Total;
+  var regionRpm = baClean_(data.regionRpm) || 'KALIMANTAN';
+  var kotaBuat = baClean_(data.kotaBuat) || ATP_DEF.kotaBuat;
   return {
-    aju: aju, atp: atp, cluster: cluster, warnings: warnings,
-    regionRpm: baClean_(data.regionRpm) || 'KALIMANTAN',
-    regionSite: baClean_(data.regionSite) || 'BANJARMASIN',
-    b1: b1, b2: b2, total: b1 + b2,
+    aju: aju, atp: earliestAtp, rentangAtp: atpRentang_(sites),
+    sites: sites, multi: sites.length > 1,
+    cluster: sites.map(function (s) { return s.cluster; }).join('; '),
+    warnings: warnings,
+    regionRpm: regionRpm,
+    regionSite: kotaUniq.join(', '),
+    kotaBuat: kotaBuat,
+    jabatan: baClean_(data.jabatan) || ATP_DEF.jabatan,
+    keperluan: baClean_(data.keperluan) || ATP_DEF.keperluan,
+    b1: b1Total, b2: b2Total, total: total,
     rekening: baClean_(data.rekening) || ATP_DEF.rekening,
     rpm: baClean_(data.rpm) || ATP_DEF.rpm,
     pengaju: baClean_(data.pengaju) || ATP_DEF.pengaju,
@@ -6414,66 +6471,103 @@ function atpNorm_(data) {
 function atpCss_() {
   return '<style>' +
     '@page{size:A4;margin:12mm}' +
-    'body{font-family:Calibri,Arial,sans-serif;font-size:11.5pt;color:#000;margin:0}' +
-    '.pg{page-break-after:always}' +
-    '.kop{width:100%;display:block;margin-bottom:8mm}' +
-    'h1{font-size:13pt;text-align:center;text-decoration:underline;margin:8mm 0 6mm}' +
-    '.ttl{font-size:12pt;font-weight:bold;text-align:center;margin:6mm 0 8mm}' +
-    'p{line-height:1.5;text-align:justify;margin:0 0 5mm}' +
-    'table.j{border-collapse:collapse;margin:3mm 0 6mm}' +
-    'table.j td{padding:1mm 2mm;vertical-align:top}' +
-    'table.sg{width:100%;margin-top:8mm}' +
+    'body{font-family:Calibri,Arial,sans-serif;font-size:10.5pt;color:#000;margin:0}' +
+    '.pg{page-break-after:always;padding-bottom:6mm}' +
+    '.pg:last-child{page-break-after:auto}' +
+    '.kop{width:100%;display:block;margin-bottom:5mm}' +
+    'h1{font-size:12.5pt;text-align:center;text-decoration:underline;margin:5mm 0 4mm}' +
+    '.ttl{font-size:12.5pt;font-weight:bold;text-align:center;margin:3mm 0 1mm}' +
+    '.subttl{font-size:11pt;font-weight:bold;text-align:center;margin:0 0 5mm}' +
+    '.sec{font-size:10.5pt;font-weight:bold;margin:4mm 0 2mm;letter-spacing:.2px}' +
+    'p{line-height:1.45;text-align:justify;margin:0 0 3.5mm}' +
+    'table.info{width:100%;border-collapse:collapse;margin:1mm 0 4mm;font-size:10pt}' +
+    'table.info td{border:1px solid #333;padding:1.5mm 2.2mm;vertical-align:top}' +
+    'table.info td.lb{font-weight:bold;background:#f4f5f7;width:18%}' +
+    'table.info td.vl{width:32%}' +
+    'table.sites{width:100%;border-collapse:collapse;margin:1.5mm 0 3mm;font-size:9.5pt}' +
+    'table.sites th,table.sites td{border:1px solid #333;padding:1.5mm 2mm;vertical-align:top}' +
+    'table.sites th{background:#eef1f5;font-weight:bold;text-align:center}' +
+    'table.sites td.c{text-align:center}table.sites td.r{text-align:right;white-space:nowrap}' +
+    '.totline{font-weight:bold;margin:1mm 0 4mm;font-size:10.5pt}' +
+    'table.j{width:100%;border-collapse:collapse;margin:2mm 0 5mm;font-size:10.5pt}' +
+    'table.j td{border:1px solid #333;padding:1.6mm 2.4mm;vertical-align:top}' +
+    'table.j td.lb{font-weight:bold;background:#f4f5f7;width:30%}' +
+    'table.sg{width:100%;margin-top:5mm;border-collapse:collapse}' +
     'table.sg td{width:50%;vertical-align:top;padding:1mm 0;text-align:center}' +
-    '.nm{padding-top:16mm;text-decoration:underline}' +
-    '.box{border:1px solid #000;width:45mm;padding:2mm 3mm;font-weight:bold}' +
-    '.note{margin-top:8mm;font-weight:bold;line-height:1.5}' +
+    '.nm{padding-top:15mm;text-decoration:underline;font-weight:bold}' +
+    '.box{border:1px solid #000;width:48mm;padding:1.8mm 3mm;font-weight:bold;margin-left:auto;text-align:center;font-size:10pt}' +
+    '.note{margin-top:6mm;font-size:9.5pt;line-height:1.45}' +
+    '.note b{display:block;margin-bottom:1mm}' +
     '</style>';
 }
 function atpKop_() {
   return '<img class="kop" src="data:image/jpeg;base64,' + KOP_JPEG_B64 + '">';
 }
-function atpTtd_(d) {
-  return '<table class="sg"><tr><td style="text-align:left">Dibuat di Banjarmasin,<br>' + d.aju.tgl + ' ' + d.aju.bulan + ' ' + d.aju.tahun + '</td><td></td></tr>' +
-    '<tr><td>Diajukan Oleh,<div class="nm">' + d.pengaju + '</div></td>' +
-    '<td>Disetujui Oleh,<div class="nm">' + d.penyetuju + '</div></td></tr></table>';
+function atpTtd_(d, labelKiri, labelKanan) {
+  return '<p style="margin:4mm 0 2mm;text-align:left">Dibuat di ' + atpEsc_(d.kotaBuat) + '<br>Tanggal, ' + atpEsc_(atpTglTeks_(d.aju)) + '</p>' +
+    '<table class="sg">' +
+    '<tr><td>' + atpEsc_(labelKiri || 'Diajukan Oleh,') + '<div class="nm">' + atpEsc_(d.pengaju) + '</div></td>' +
+    '<td>' + atpEsc_(labelKanan || 'Disetujui Oleh,') + '<div class="nm">' + atpEsc_(d.penyetuju) + '</div></td></tr></table>';
 }
 function atpPage1_(d) {
+  var buka = d.multi
+    ? ('Pada hari ini, ' + atpHariTgl_(d.aju) + ', saya ' + d.rpm + ' selaku ' + d.jabatan +
+      ' yang akan melakukan kegiatan ATP mengajukan dana ATP untuk beberapa site pada region terkait, dengan total pengajuan sebesar Rp ' + atpRp_(d.total) + ',-.')
+    : ('Pada hari ini, ' + atpHariTgl_(d.aju) + ', saya ' + d.rpm + ' selaku ' + d.jabatan +
+      ' yang akan melakukan kegiatan ATP untuk Region ' + d.regionRpm + ' mengajukan dana ATP sebesar Rp ' + atpRp_(d.total) + ',-.');
+  var rowsHtml = d.sites.map(function (s) {
+    return '<tr><td class="c">' + s.no + '</td><td>' + atpEsc_(s.kota) + '</td><td>' + atpEsc_(s.cluster) +
+      '</td><td>' + atpEsc_(atpHariTgl_(s.atp)) + '</td><td class="r">Rp ' + atpRp_(s.total) + ',-</td></tr>';
+  }).join('');
   return '<div class="pg">' + atpKop_() +
-    '<div class="ttl">FORM PENGAJUAN DANA ATP REGION ' + d.regionRpm + '</div>' +
-    '<p>Pada hari ini, ' + d.aju.hari + ' ' + d.aju.tgl + ' ' + d.aju.bulan + ' ' + d.aju.tahun + ', saya ' + d.rpm +
-    ' selaku RPM / Pihak PT. BMI yang akan melakukan kegiatan ATP untuk Region ' + d.regionRpm +
-    ' mengajukan dana ATP yang akan digunakan untuk entertain sebesar Rp ' + atpRp_(d.total) + ',-</p>' +
-    '<h1>JADWAL ATP</h1>' +
-    '<table class="j">' +
-    '<tr><td><b>Region</b></td><td>: ' + d.regionSite + '</td></tr>' +
-    '<tr><td><b>Cluster</b></td><td>: ' + d.cluster + '</td></tr>' +
-    '<tr><td><b>Hari/ Tanggal</b></td><td>: ' + atpHariTgl_(d.atp) + '</td></tr>' +
-    '<tr><td><b>No Rek</b></td><td>: ' + d.rekening + '</td></tr>' +
+    '<div class="ttl">FORM PENGAJUAN DANA ATP</div>' +
+    '<div class="subttl">REGION ' + atpEsc_(d.regionRpm.toUpperCase()) + '</div>' +
+    '<p>' + atpEsc_(buka) + '</p>' +
+    '<div class="sec">INFORMASI PENGAJUAN</div>' +
+    '<table class="info">' +
+    '<tr><td class="lb">Nama Pengaju</td><td class="vl">: ' + atpEsc_(d.rpm) + '</td><td class="lb">Jabatan</td><td class="vl">: ' + atpEsc_(d.jabatan) + '</td></tr>' +
+    '<tr><td class="lb">Region</td><td class="vl">: ' + atpEsc_(d.regionRpm + (d.regionSite ? ' (' + d.regionSite + ')' : '')) + '</td><td class="lb">Rekening</td><td class="vl">: ' + atpEsc_(d.rekening) + '</td></tr>' +
+    '<tr><td class="lb">Keperluan</td><td class="vl">: ' + atpEsc_(d.keperluan) + '</td><td class="lb">Total Dana</td><td class="vl">: <b>Rp ' + atpRp_(d.total) + ',-</b></td></tr>' +
     '</table>' +
-    '<p>Biaya tersebut akan digunakan sebaik mungkin dan sebagaimana mestinya. Dana Rp ' + atpRp_(d.total) +
-    ',- akan dikembalikan ke kantor setelah diberikan evidence (nota/kwitansi, lampiran foto/dokumentasi dengan time stamp). ' +
-    'Dana yang sudah terpakai akan dikirimkan ke ADMIN, dan dana yang sudah selesai dikembalikan untuk kebutuhan ATP ke rekening PT. Buana Menara Indonesia.</p>' +
-    '<p>Demikian pengajuan ini saya buat dan saya pertanggungjawabkan. Terima kasih.</p>' +
-    atpTtd_(d) + '</div>';
+    '<div class="sec">DAFTAR SITE YANG MENGAJUKAN DANA ATP</div>' +
+    '<p style="margin-bottom:2mm">Seluruh site yang termasuk dalam pengajuan ini dicantumkan pada tabel berikut. Format dan informasi per site mengikuti data pengajuan yang selama ini digunakan.</p>' +
+    '<table class="sites"><thead><tr><th style="width:7%">No.</th><th style="width:17%">Kota</th><th style="width:34%">Cluster / SF / MF</th><th style="width:24%">Hari / Tanggal Survey</th><th style="width:18%">Dana ATP</th></tr></thead><tbody>' +
+    rowsHtml + '</tbody></table>' +
+    '<div class="totline">Total Dana ATP yang Diajukan: Rp ' + atpRp_(d.total) + ',-' +
+      (d.b1 && d.b2 ? ' <span style="font-weight:normal;font-size:9.5pt">(Waspang/ATP/Redline: Rp ' + atpRp_(d.b1) + ',- + Entertain: Rp ' + atpRp_(d.b2) + ',-)</span>' : '') + '</div>' +
+    '<p>Dana tersebut akan digunakan sebaik mungkin dan sebagaimana mestinya. Setelah kegiatan ATP selesai, pengaju wajib menyampaikan evidence berupa nota/kwitansi serta lampiran foto/dokumentasi menggunakan time stamp kepada ADMIN. Sisa dana yang tidak terpakai dikembalikan ke rekening PT. Buana Menara Indonesia. Penggunaan dana akan dipertanggungjawabkan sesuai ketentuan yang berlaku.</p>' +
+    '<p>Demikian pengajuan ini dibuat untuk dapat diproses dan disetujui. Terima kasih.</p>' +
+    atpTtd_(d, 'Diajukan Oleh,', 'Disetujui Oleh,') + '</div>';
 }
 function atpPage2_(d) {
+  var entTeks = d.multi
+    ? ('Kegiatan ATP untuk ' + d.sites.length + ' site sebagaimana tercantum pada halaman 1')
+    : ('Kegiatan ATP ' + d.sites[0].cluster);
+  var daftarTeks = d.multi
+    ? 'Dapat merujuk tabel daftar site pada halaman 1'
+    : d.sites[0].cluster;
+  var rinci = [];
+  if (d.b1) rinci.push('- Rp ' + atpRp_(d.b1) + ',- (Waspang, ATP, Redline)');
+  if (d.b2) rinci.push('- Rp ' + atpRp_(d.b2) + ',- (Entertain)');
   return '<div class="pg">' + atpKop_() +
-    '<div class="box">FORM_ ' + d.idAtp + '</div>' +
+    '<div class="box">FORM_ ' + atpEsc_(d.idAtp) + '</div>' +
     '<h1>PERSETUJUAN BIAYA ENTERTAIN</h1>' +
     '<table class="j">' +
-    '<tr><td>Nama</td><td>: ' + d.rpm + '</td></tr>' +
-    '<tr><td>Tanggal ATP</td><td>: ' + atpHariTgl_(d.atp) + '</td></tr>' +
-    '<tr><td>Tujuan Entertain</td><td>: ATP ' + d.cluster + '</td></tr>' +
-    '<tr><td>Budget Entertain</td><td>: - ' + atpRp_(d.b1) + ' (Waspang, ATP, Redline)</td></tr>' +
-    '<tr><td></td><td>: - ' + atpRp_(d.b2) + ' (Entertain)</td></tr>' +
+    '<tr><td class="lb">Nama</td><td>: ' + atpEsc_(d.rpm) + '</td></tr>' +
+    '<tr><td class="lb">Region</td><td>: ' + atpEsc_(d.regionRpm + (d.regionSite ? ' (' + d.regionSite + ')' : '')) + '</td></tr>' +
+    '<tr><td class="lb">Tanggal Entertain</td><td>: ' + atpEsc_(d.rentangAtp) + '</td></tr>' +
+    '<tr><td class="lb">Entertain</td><td>: ' + atpEsc_(entTeks) + '</td></tr>' +
+    '<tr><td class="lb">Daftar Site</td><td>: ' + atpEsc_(daftarTeks) + '</td></tr>' +
+    '<tr><td class="lb">Rincian Budget</td><td>: ' + rinci.map(atpEsc_).join('<br>&nbsp;&nbsp;') + '</td></tr>' +
+    '<tr><td class="lb">Total Budget Entertain</td><td>: <b>Rp ' + atpRp_(d.total) + ',-</b></td></tr>' +
     '</table>' +
-    atpTtd_(d) +
-    '<div class="note">*Note<br>1. Biaya entertain wajib diajukan H-3<br>2. Form wajib digunakan untuk budget &gt;Rp 300.000' +
-    '<br>3. Jika biaya yang dikeluarkan melebihi budget entertain yang disetujui, maka sisanya akan ditanggung oleh karyawan</div>' +
+    atpTtd_(d, 'Diajukan Oleh,', 'Disetujui Oleh,') +
+    '<div class="note"><b>Note:</b>1. Biaya entertain wajib diajukan H-3.<br>2. Form wajib digunakan untuk budget &gt; Rp300.000.' +
+    '<br>3. Jika biaya yang dikeluarkan melebihi budget entertain yang disetujui, maka selisihnya akan ditanggung oleh karyawan.</div>' +
     '</div>';
 }
 function atpHtmlDoc_(d) {
-  var html = '<!doctype html><html><head><meta charset="utf-8">' + atpCss_() + '<style>html,body{background:#eee}.pv{background:#fff;max-width:560px;margin:8px auto;padding:20px 24px;box-sizing:border-box;font-size:10pt}</style></head><body><div class="pv">' + atpPage1_(d) + atpPage2_(d) + '</div></body></html>';
+  var html = '<!doctype html><html><head><meta charset="utf-8">' + atpCss_() + '<style>html,body{background:#eee}.pv{background:#fff;max-width:640px;margin:8px auto;padding:20px 24px;box-sizing:border-box;font-size:9.5pt}</style></head><body><div class="pv">' + atpPage1_(d) + atpPage2_(d) + '</div></body></html>';
   return html;
 }
 function atpIdBaru_(atp) {
@@ -6485,32 +6579,44 @@ function atpTxt_(body, text, o) {
   var p = body.appendParagraph(text);
   p.setAlignment(o.align || DocumentApp.HorizontalAlignment.LEFT);
   p.setSpacingBefore(o.before || 0);
-  p.setSpacingAfter(o.after == null ? 6 : o.after);
+  p.setSpacingAfter(o.after == null ? 5 : o.after);
+  if (o.lineSpacing) p.setLineSpacing(o.lineSpacing);
   var tx = p.editAsText();
   tx.setFontFamily(o.font || 'Calibri');
-  tx.setFontSize(o.size || 11.5);
+  tx.setFontSize(o.size || 10.5);
   tx.setBold(!!o.bold);
   tx.setUnderline(!!o.underline);
   tx.setForegroundColor(o.color || '#000000');
   return p;
 }
-function atpTabel_(body, rows, widths, font, labelBold) {
+function atpTabel_(body, rows, widths, font, labelBold, borderPt, opts) {
+  opts = opts || {};
   var t = body.appendTable(rows);
-  t.setBorderWidth(0);
+  t.setBorderWidth(borderPt || 0);
+  if (borderPt) t.setBorderColor('#333333');
+  var fSize = opts.size || 10;
   for (var c = 0; c < widths.length; c++) t.setColumnWidth(c, widths[c]);
   for (var r = 0; r < rows.length; r++) {
     for (var k = 0; k < rows[r].length; k++) {
-      var tx = t.getRow(r).getCell(k).editAsText();
+      var cell = t.getRow(r).getCell(k);
+      var isHead = !!opts.headerRow && r === 0;
+      var isLabelCol = !!labelBold && (k === 0 || (opts.labelCols && opts.labelCols.indexOf(k) >= 0));
+      if (isHead) cell.setBackgroundColor('#eef1f5');
+      else if (isLabelCol && borderPt) cell.setBackgroundColor('#f4f5f7');
+      var tx = cell.editAsText();
       tx.setFontFamily(font || 'Calibri');
-      tx.setFontSize(11.5);
+      tx.setFontSize(fSize);
       tx.setUnderline(false);
       tx.setForegroundColor('#000000');
-      tx.setBold(!!labelBold && k === 0);
-      var pp = t.getRow(r).getCell(k).getChild(0).asParagraph();
+      tx.setBold(isHead || isLabelCol || (!!opts.boldLastCell && r === rows.length - 1 && k === rows[r].length - 1));
+      var pp = cell.getChild(0).asParagraph();
       pp.setSpacingBefore(0);
       pp.setSpacingAfter(0);
-      pp.setLineSpacing(1);
-      t.getRow(r).getCell(k).setPaddingTop(0).setPaddingBottom(0);
+      pp.setLineSpacing(1.05);
+      if (isHead || (opts.centerCols && opts.centerCols.indexOf(k) >= 0)) pp.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+      else if (opts.rightCols && opts.rightCols.indexOf(k) >= 0) pp.setAlignment(DocumentApp.HorizontalAlignment.RIGHT);
+      var padV = borderPt ? 3 : 0, padH = borderPt ? 4 : 2;
+      cell.setPaddingTop(padV).setPaddingBottom(padV).setPaddingLeft(padH).setPaddingRight(padH);
     }
   }
   return t;
@@ -6518,13 +6624,15 @@ function atpTabel_(body, rows, widths, font, labelBold) {
 function atpKopDoc_(body) {
   var par = body.appendParagraph('');
   par.setSpacingAfter(0);
-  rpmPlaceImage_(par, rpmImgBlob_(KOP_JPEG_B64, 'image/jpeg', 'kop_atp'), 495, 110);
+  rpmPlaceImage_(par, rpmImgBlob_(KOP_JPEG_B64, 'image/jpeg', 'kop_atp'), 495, 105);
 }
-function atpTtdDoc_(body, d, font) {
-  atpTxt_(body, 'Dibuat di Banjarmasin, ' + d.aju.tgl + ' ' + d.aju.bulan + ' ' + d.aju.tahun, { font: font, before: 4, after: 6 });
-  var t = atpTabel_(body, [['Diajukan Oleh,', 'Disetujui Oleh,'], ['', ''], [d.pengaju, d.penyetuju]], [247, 248], font, false);
-  t.getRow(1).setMinimumHeight(50);
-  for (var c = 0; c < 2; c++) t.getRow(2).getCell(c).editAsText().setUnderline(true);
+function atpTtdDoc_(body, d, font, labelKiri, labelKanan) {
+  atpTxt_(body, 'Dibuat di ' + d.kotaBuat + '\nTanggal, ' + atpTglTeks_(d.aju), { font: font, size: 10, before: 4, after: 4 });
+  var t = atpTabel_(body, [[labelKiri || 'Diajukan Oleh,', labelKanan || 'Disetujui Oleh,'], ['', ''], [d.pengaju, d.penyetuju]], [247, 248], font, false, 0, { size: 10.5 });
+  t.getRow(1).setMinimumHeight(44);
+  for (var c = 0; c < 2; c++) {
+    t.getRow(2).getCell(c).editAsText().setUnderline(true).setBold(true);
+  }
   for (var r = 0; r < 3; r++) for (var c2 = 0; c2 < 2; c2++) t.getRow(r).getCell(c2).getChild(0).asParagraph().setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   return t;
 }
@@ -6533,39 +6641,79 @@ function atpIdDoc_(body, idAtp) {
 }
 function atpDocHalaman1_(body, d, idAtp) {
   atpKopDoc_(body);
-  atpTxt_(body, 'FORM PENGAJUAN DANA ATP REGION ' + d.regionRpm, { bold: true, align: DocumentApp.HorizontalAlignment.CENTER, size: 12, before: 8, after: 14 });
-  atpTxt_(body, 'Pada hari ini, ' + d.aju.hari + ' ' + d.aju.tgl + ' ' + d.aju.bulan + ' ' + d.aju.tahun + ', saya ' + d.rpm + ' selaku RPM / Pihak PT. BMI yang akan melakukan kegiatan ATP untuk Region ' + d.regionRpm + ' mengajukan dana ATP yang akan digunakan untuk entertain sebesar Rp ' + atpRp_(d.total) + ',-', { align: DocumentApp.HorizontalAlignment.JUSTIFY, after: 6 });
-  atpTxt_(body, 'JADWAL ATP', { bold: true, align: DocumentApp.HorizontalAlignment.CENTER, after: 6 });
-  atpTabel_(body, [['Region', ': ' + d.regionSite], ['Cluster', ': ' + d.cluster], ['Hari/ Tanggal', ': ' + atpHariTgl_(d.atp)], ['No Rek', ': ' + d.rekening]], [110, 385], 'Calibri', true);
-  atpTxt_(body, 'Biaya tersebut akan digunakan sebaik mungkin dan sebagaimana mestinya. Dana Rp ' + atpRp_(d.total) + ',- akan dikembalikan ke kantor setelah diberikan evidence (nota/kwitansi, lampiran foto/dokumentasi dengan time stamp). Dana yang sudah terpakai akan dikirimkan ke ADMIN, dan dana yang sudah selesai dikembalikan untuk kebutuhan ATP ke rekening PT. Buana Menara Indonesia.', { align: DocumentApp.HorizontalAlignment.JUSTIFY, before: 4, after: 12 });
-  atpTxt_(body, 'Demikian pengajuan ini saya buat dan saya pertanggungjawabkan. Terima kasih.', { after: 12 });
-  atpTtdDoc_(body, d, 'Calibri');
+  atpTxt_(body, 'FORM PENGAJUAN DANA ATP', { bold: true, align: DocumentApp.HorizontalAlignment.CENTER, size: 12.5, before: 4, after: 1 });
+  atpTxt_(body, 'REGION ' + d.regionRpm.toUpperCase(), { bold: true, align: DocumentApp.HorizontalAlignment.CENTER, size: 11, before: 0, after: 8 });
+  var buka = d.multi
+    ? ('Pada hari ini, ' + atpHariTgl_(d.aju) + ', saya ' + d.rpm + ' selaku ' + d.jabatan +
+      ' yang akan melakukan kegiatan ATP mengajukan dana ATP untuk beberapa site pada region terkait, dengan total pengajuan sebesar Rp ' + atpRp_(d.total) + ',-.')
+    : ('Pada hari ini, ' + atpHariTgl_(d.aju) + ', saya ' + d.rpm + ' selaku ' + d.jabatan +
+      ' yang akan melakukan kegiatan ATP untuk Region ' + d.regionRpm + ' mengajukan dana ATP sebesar Rp ' + atpRp_(d.total) + ',-.');
+  atpTxt_(body, buka, { align: DocumentApp.HorizontalAlignment.JUSTIFY, size: 10, after: 6 });
+  atpTxt_(body, 'INFORMASI PENGAJUAN', { bold: true, size: 10, before: 2, after: 2 });
+  var regDisp = d.regionRpm + (d.regionSite ? ' (' + d.regionSite + ')' : '');
+  atpTabel_(body, [
+    ['Nama Pengaju', ': ' + d.rpm, 'Jabatan', ': ' + d.jabatan],
+    ['Region', ': ' + regDisp, 'Rekening', ': ' + d.rekening],
+    ['Keperluan', ': ' + d.keperluan, 'Total Dana', ': Rp ' + atpRp_(d.total) + ',-']
+  ], [86, 162, 72, 175], 'Calibri', true, 0.75, { size: 9.5, labelCols: [0, 2], boldLastCell: true });
+  atpTxt_(body, 'DAFTAR SITE YANG MENGAJUKAN DANA ATP', { bold: true, size: 10, before: 6, after: 2 });
+  atpTxt_(body, 'Seluruh site yang termasuk dalam pengajuan ini dicantumkan pada tabel berikut. Format dan informasi per site mengikuti data pengajuan yang selama ini digunakan.', { align: DocumentApp.HorizontalAlignment.JUSTIFY, size: 9.5, after: 4 });
+  var siteRows = [['No.', 'Kota', 'Cluster / SF / MF', 'Hari / Tanggal Survey', 'Dana ATP']];
+  d.sites.forEach(function (s) {
+    siteRows.push([String(s.no), s.kota, s.cluster, atpHariTgl_(s.atp), 'Rp ' + atpRp_(s.total) + ',-']);
+  });
+  atpTabel_(body, siteRows, [32, 82, 173, 120, 88], 'Calibri', false, 0.75, { size: 9, headerRow: true, centerCols: [0], rightCols: [4] });
+  var totLine = 'Total Dana ATP yang Diajukan: Rp ' + atpRp_(d.total) + ',-' +
+    (d.b1 && d.b2 ? ' (Waspang/ATP/Redline: Rp ' + atpRp_(d.b1) + ',- + Entertain: Rp ' + atpRp_(d.b2) + ',-)' : '');
+  atpTxt_(body, totLine, { bold: true, size: 10, before: 4, after: 6 });
+  atpTxt_(body, 'Dana tersebut akan digunakan sebaik mungkin dan sebagaimana mestinya. Setelah kegiatan ATP selesai, pengaju wajib menyampaikan evidence berupa nota/kwitansi serta lampiran foto/dokumentasi menggunakan time stamp kepada ADMIN. Sisa dana yang tidak terpakai dikembalikan ke rekening PT. Buana Menara Indonesia. Penggunaan dana akan dipertanggungjawabkan sesuai ketentuan yang berlaku.', { align: DocumentApp.HorizontalAlignment.JUSTIFY, size: 9.5, after: 5 });
+  atpTxt_(body, 'Demikian pengajuan ini dibuat untuk dapat diproses dan disetujui. Terima kasih.', { size: 9.5, after: 6 });
+  atpTtdDoc_(body, d, 'Calibri', 'Diajukan Oleh,', 'Disetujui Oleh,');
 }
 function atpDocHalaman2_(body, d, idAtp) {
   var TNR = 'Calibri';
   atpKopDoc_(body);
   atpKotakDoc_(body, 'FORM_ ' + idAtp);
-  atpTxt_(body, 'PERSETUJUAN BIAYA ENTERTAIN', { bold: true, underline: true, align: DocumentApp.HorizontalAlignment.CENTER, size: 13, before: 6, after: 8, font: TNR });
-  atpTabel_(body, [['Nama', ': ' + d.rpm], ['Tanggal ATP', ': ' + atpHariTgl_(d.atp)], ['Tujuan Entertain', ': ATP ' + d.cluster], ['Budget Entertain', ': - ' + atpRp_(d.b1) + ' (Waspang, ATP, Redline)'], ['', ': - ' + atpRp_(d.b2) + ' (Entertain)']], [150, 345], TNR, true);
-  atpTtdDoc_(body, d, TNR);
-  atpTxt_(body, '*Note', { bold: true, before: 8, after: 2, font: TNR });
-  atpTxt_(body, '1. Biaya entertain wajib diajukan H-3', { bold: true, after: 0, font: TNR });
-  atpTxt_(body, '2. Form wajib digunakan untuk budget >Rp 300.000', { bold: true, after: 0, font: TNR });
-  atpTxt_(body, '3. Jika biaya yang dikeluarkan melebihi budget entertain yang disetujui, maka sisanya akan ditanggung oleh karyawan', { bold: true, after: 0, font: TNR });
+  atpTxt_(body, 'PERSETUJUAN BIAYA ENTERTAIN', { bold: true, underline: true, align: DocumentApp.HorizontalAlignment.CENTER, size: 12.5, before: 6, after: 8, font: TNR });
+  var regDisp = d.regionRpm + (d.regionSite ? ' (' + d.regionSite + ')' : '');
+  var entTeks = d.multi
+    ? ('Kegiatan ATP untuk ' + d.sites.length + ' site sebagaimana tercantum pada halaman 1')
+    : ('Kegiatan ATP ' + d.sites[0].cluster);
+  var daftarTeks = d.multi
+    ? 'Dapat merujuk tabel daftar site pada halaman 1'
+    : d.sites[0].cluster;
+  var rinci = [];
+  if (d.b1) rinci.push('- Rp ' + atpRp_(d.b1) + ',- (Waspang, ATP, Redline)');
+  if (d.b2) rinci.push('- Rp ' + atpRp_(d.b2) + ',- (Entertain)');
+  atpTabel_(body, [
+    ['Nama', ': ' + d.rpm],
+    ['Region', ': ' + regDisp],
+    ['Tanggal Entertain', ': ' + d.rentangAtp],
+    ['Entertain', ': ' + entTeks],
+    ['Daftar Site', ': ' + daftarTeks],
+    ['Rincian Budget', ': ' + rinci.join('\n  ')],
+    ['Total Budget Entertain', ': Rp ' + atpRp_(d.total) + ',-']
+  ], [150, 345], TNR, true, 0.75, { size: 10, boldLastCell: true });
+  atpTtdDoc_(body, d, TNR, 'Diajukan Oleh,', 'Disetujui Oleh,');
+  atpTxt_(body, 'Note:', { bold: true, size: 9.5, before: 8, after: 2, font: TNR });
+  atpTxt_(body, '1. Biaya entertain wajib diajukan H-3.', { size: 9.5, after: 1, font: TNR });
+  atpTxt_(body, '2. Form wajib digunakan untuk budget > Rp300.000.', { size: 9.5, after: 1, font: TNR });
+  atpTxt_(body, '3. Jika biaya yang dikeluarkan melebihi budget entertain yang disetujui, maka selisihnya akan ditanggung oleh karyawan.', { size: 9.5, after: 0, font: TNR });
 }
 function atpKotakDoc_(body, teks) {
   var t = body.appendTable([['', teks]]);
   t.setBorderWidth(0);
-  t.setColumnWidth(0, 345);
-  t.setColumnWidth(1, 150);
+  t.setColumnWidth(0, 335);
+  t.setColumnWidth(1, 160);
   var c = t.getRow(0).getCell(1);
   c.setPaddingTop(3).setPaddingBottom(3).setPaddingLeft(5).setPaddingRight(5);
   var pp = c.getChild(0).asParagraph();
   pp.setSpacingBefore(0);
   pp.setSpacingAfter(0);
+  pp.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   var tx = c.editAsText();
   tx.setFontFamily('Calibri');
-  tx.setFontSize(11);
+  tx.setFontSize(10.5);
   tx.setBold(true);
   tx.setUnderline(false);
   tx.setForegroundColor('#000000');
@@ -6576,8 +6724,10 @@ function atpKotakStyle_(docId, teks) {
   var idx = null;
   doc.body.content.forEach(function (el) {
     if (idx !== null || !el.table) return;
+    var row0 = el.table.tableRows && el.table.tableRows[0];
+    if (!row0 || !row0.tableCells || row0.tableCells.length !== 2) return;
     var txt = '';
-    el.table.tableRows[0].tableCells[1].content[0].paragraph.elements.forEach(function (pe) { if (pe.textRun) txt += pe.textRun.content; });
+    row0.tableCells[1].content[0].paragraph.elements.forEach(function (pe) { if (pe.textRun) txt += pe.textRun.content; });
     if (txt.indexOf(teks) === 0) idx = el.startIndex;
   });
   if (idx === null) return;
@@ -6675,11 +6825,15 @@ function atpCreate_(data, oleh) {
   var d = atpNorm_(data);
   d.idAtp = atpIdBaru_(d.atp);
   var blob = atpPdf_(d, d.idAtp);
-  var name = 'FORM ATP ' + d.atp.iso + ' - ' + d.cluster + '.pdf';
+  var safeLabel = (d.multi ? (d.regionRpm + ' (' + d.sites.length + ' Site)') : d.sites[0].cluster).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80);
+  var name = 'FORM ATP ' + d.atp.iso + ' - ' + safeLabel + '.pdf';
   var file = atpFolder_().createFile(blob.setName(name));
-  atpSheet_().appendRow([d.idAtp, new Date(), oleh || '', d.aju.iso, d.atp.iso, d.regionRpm, d.regionSite, d.cluster, d.total, d.b1, d.b2, d.rekening, file.getUrl()]);
-  var sync = atpSyncDataBase_(d.cluster, d.atp.iso);
-  if (!sync.ok && sync.warning) d.warnings.push(sync.warning);
+  var tglAtpCol = d.multi ? d.rentangAtp : d.atp.iso;
+  atpSheet_().appendRow([d.idAtp, new Date(), oleh || '', d.aju.iso, tglAtpCol, d.regionRpm, d.regionSite, d.cluster, d.total, d.b1, d.b2, d.rekening, file.getUrl()]);
+  d.sites.forEach(function (s) {
+    var sync = atpSyncDataBase_(s.cluster, s.atp.iso);
+    if (!sync.ok && sync.warning) d.warnings.push(sync.warning);
+  });
   // pdf + name: halaman langsung menyimpan PDF ke perangkat (tidak dialihkan ke Google Drive); url tetap untuk tautan "Buka di Drive".
   return { ok: true, url: file.getUrl(), downloadUrl: 'https://drive.google.com/uc?export=download&id=' + file.getId(),
     pdf: Utilities.base64Encode(blob.getBytes()), name: name, warnings: d.warnings };
@@ -6689,7 +6843,12 @@ function atpCreate(code, data) {
   requireRpm_(code);
   var oleh = logUser_(code);
   var res = atpCreate_(data, oleh);
-  if (res && res.ok) logHistory_('Portal', oleh, logRole_(code), 'FORM ATP RPM', String((data && data.cluster) || ''));
+  if (res && res.ok) {
+    var ket = (data && Array.isArray(data.sites) && data.sites.length > 1)
+      ? (data.sites.length + ' site: ' + data.sites.map(function (s) { return String(s && s.cluster || ''); }).filter(Boolean).join(', ')).slice(0, 120)
+      : String((data && (data.cluster || (data.sites && data.sites[0] && data.sites[0].cluster))) || '');
+    logHistory_('Portal', oleh, logRole_(code), 'FORM ATP RPM', ket);
+  }
   return res;
 }
 

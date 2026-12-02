@@ -2718,37 +2718,41 @@ function cocokCari(teks, q) {
   </div>
   <div class="card wide" id="rpCardAtp" style="display:none">
     <h2>FORM ATP</h2>
-    <p class="desc">Terbitkan = simpan ke Drive &amp; sheet FORM ATP, PDF langsung terunduh.</p>
+    <p class="desc">Bisa 1 site atau gabung beberapa site sekaligus dalam 1 PDF. Terbitkan = simpan ke Drive &amp; sheet FORM ATP, PDF langsung terunduh.</p>
     <div class="row">
       <div><label for="atpTglAju">Tanggal pengajuan</label><input type="date" id="atpTglAju"></div>
-      <div><label for="atpTglAtp">Tanggal ATP</label><input type="date" id="atpTglAtp"></div>
-    </div>
-    <label for="atpCluster">Cluster / Site</label>
-    <input type="text" id="atpCluster" list="rpSiteList" autocomplete="off">
-    <div class="row">
-      <div><label for="atpRegionRpm">Region (untuk paragraf)</label><input type="text" id="atpRegionRpm" value="KALIMANTAN" autocomplete="off"></div>
-      <div><label for="atpRegionSite">Region site (jadwal)</label><input type="text" id="atpRegionSite" value="BANJARMASIN" autocomplete="off"></div>
+      <div><label for="atpKotaBuat">Kota dibuat</label><input type="text" id="atpKotaBuat" value="Banjarmasin" autocomplete="off"></div>
     </div>
     <div class="row">
-      <div><label for="atpNom1">Budget Waspang, ATP, Redline (Rp)</label><input type="number" id="atpNom1" min="0" step="1000" value="500000"></div>
-      <div><label for="atpNom2">Budget Entertain (Rp)</label><input type="number" id="atpNom2" min="0" step="1000" value="500000"></div>
+      <div><label for="atpRegionRpm">Region</label><input type="text" id="atpRegionRpm" value="KALIMANTAN" autocomplete="off"></div>
+      <div><label for="atpKeperluan">Keperluan</label><input type="text" id="atpKeperluan" value="Kegiatan ATP / Entertain" autocomplete="off"></div>
     </div>
-    <div class="hint" id="atpTotal"></div>
+    <div class="row">
+      <div><label for="atpRpm">Nama Pengaju / RPM</label><input type="text" id="atpRpm" value="Ramadhani" autocomplete="off"></div>
+      <div><label for="atpJabatan">Jabatan</label><input type="text" id="atpJabatan" value="RPM / Pihak PT. BMI" autocomplete="off"></div>
+    </div>
     <label for="atpRekening">Rekening</label>
     <input type="text" id="atpRekening" value="BCA 0600905317 (A.n BARCALONA HUSEN)" autocomplete="off">
     <div class="row">
-      <div><label for="atpRpm">Nama RPM</label><input type="text" id="atpRpm" value="Ramadhani" autocomplete="off"></div>
       <div><label for="atpPengaju">Diajukan oleh</label><input type="text" id="atpPengaju" value="Barcalona Husen" autocomplete="off"></div>
+      <div><label for="atpPenyetuju">Disetujui oleh</label><input type="text" id="atpPenyetuju" value="Jeffri Kusuma" autocomplete="off"></div>
     </div>
-    <label for="atpPenyetuju">Disetujui oleh</label>
-    <input type="text" id="atpPenyetuju" value="Jeffri Kusuma" autocomplete="off">
-    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #e6decd">
+      <div style="font-weight:700;font-size:14px">Daftar Site yang Mengajukan Dana ATP</div>
+      <button type="button" id="atpAddSiteTop" class="small">+ Tambah Site</button>
+    </div>
+    <div id="atpSiteRows" style="display:flex;flex-direction:column;gap:10px;margin-top:10px"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:10px">
+      <button type="button" id="atpAddSite" class="small">+ Tambah Site</button>
+      <div class="hint" id="atpTotal" style="margin:0;font-weight:700;color:#1d1b16"></div>
+    </div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:14px">
       <button type="button" id="atpPreview" class="small">Lihat PDF</button>
       <button type="button" id="atpSave" class="small">Terbitkan &amp; Unduh FORM ATP</button>
     </div>
     <div id="atpWarn" class="hint"></div>
     <div id="atpStatus" class="hint"></div>
-    <iframe id="atpFrame" style="display:none;width:100%;height:520px;border:1px solid #ccc;margin-top:12px"></iframe>
+    <iframe id="atpFrame" style="display:none;width:100%;height:560px;border:1px solid #ccc;margin-top:12px"></iframe>
   </div>
   <div class="card wide" id="rpCardBa">
       <h2>BA Pekerjaan</h2>
@@ -6455,25 +6459,103 @@ function cocokCari(teks, q) {
     }).saveMasuk(ACCESS, payload);
   });
 })();
-// ---- FORM ATP (menu Regional Project Manager) ----
+// ---- FORM ATP (menu Regional Project Manager, mendukung 1 atau banyak site sekaligus) ----
 (function () {
   function ymd(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function atpSiteCards() { return Array.prototype.slice.call($("atpSiteRows").querySelectorAll(".atp-site-card")); }
+  function atpSyncRowMeta() {
+    var cards = atpSiteCards();
+    var totB1 = 0, totB2 = 0;
+    cards.forEach(function (card, idx) {
+      var noEl = card.querySelector(".atp-site-no");
+      if (noEl) noEl.textContent = "Site #" + (idx + 1);
+      var delBtn = card.querySelector(".atp-site-del");
+      if (delBtn) delBtn.style.display = cards.length > 1 ? "" : "none";
+      var b1 = Number(card.querySelector(".atp-s-n1").value) || 0;
+      var b2 = Number(card.querySelector(".atp-s-n2").value) || 0;
+      totB1 += b1; totB2 += b2;
+      var subEl = card.querySelector(".atp-site-sub");
+      if (subEl) subEl.textContent = "Subtotal: Rp " + (b1 + b2).toLocaleString("id-ID");
+    });
+    var grand = totB1 + totB2;
+    $("atpTotal").textContent = "Total (" + cards.length + " Site): Rp " + grand.toLocaleString("id-ID") +
+      " (Waspang/ATP/Redline: Rp " + totB1.toLocaleString("id-ID") + " + Entertain: Rp " + totB2.toLocaleString("id-ID") + ")";
+  }
+  function atpAddRow(preset) {
+    preset = preset || {};
+    var prev = atpSiteCards().slice(-1)[0];
+    var defKota = preset.kota != null ? preset.kota : (prev ? prev.querySelector(".atp-s-kota").value.trim() : "BANJARMASIN");
+    var defTgl = preset.tglAtp != null ? preset.tglAtp : (prev ? prev.querySelector(".atp-s-tgl").value : "");
+    var defN1 = preset.nominal1 != null ? preset.nominal1 : (prev ? prev.querySelector(".atp-s-n1").value : "500000");
+    var defN2 = preset.nominal2 != null ? preset.nominal2 : (prev ? prev.querySelector(".atp-s-n2").value : "500000");
+    var card = document.createElement("div");
+    card.className = "atp-site-card";
+    card.style.cssText = "border:1px solid #e6decd;border-radius:12px;padding:12px;background:#fcfaf5";
+    card.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
+        '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+          '<b class="atp-site-no" style="font-size:13px">Site #1</b>' +
+          '<span class="atp-site-sub" style="font-size:12px;color:#7a6f5a"></span>' +
+        '</div>' +
+        '<button type="button" class="small atp-site-del" style="background:#fff;color:#b91c1c;border:1px solid #fecaca;padding:4px 10px">Hapus</button>' +
+      '</div>' +
+      '<label>Cluster / SF / MF</label>' +
+      '<input type="text" class="atp-s-cluster" list="rpSiteList" autocomplete="off" placeholder="Ketik nama cluster / site...">' +
+      '<div class="row">' +
+        '<div><label>Kota</label><input type="text" class="atp-s-kota" autocomplete="off"></div>' +
+        '<div><label>Hari / Tanggal Survey (ATP)</label><input type="date" class="atp-s-tgl"></div>' +
+      '</div>' +
+      '<div class="row">' +
+        '<div><label>Budget Waspang, ATP, Redline (Rp)</label><input type="number" class="atp-s-n1" min="0" step="1000"></div>' +
+        '<div><label>Budget Entertain (Rp)</label><input type="number" class="atp-s-n2" min="0" step="1000"></div>' +
+      '</div>';
+    card.querySelector(".atp-s-kota").value = defKota || "BANJARMASIN";
+    card.querySelector(".atp-s-tgl").value = defTgl || "";
+    card.querySelector(".atp-s-n1").value = defN1 === "" ? "500000" : defN1;
+    card.querySelector(".atp-s-n2").value = defN2 === "" ? "500000" : defN2;
+    if (preset.cluster) card.querySelector(".atp-s-cluster").value = preset.cluster;
+    card.querySelector(".atp-s-n1").addEventListener("input", atpSyncRowMeta);
+    card.querySelector(".atp-s-n2").addEventListener("input", atpSyncRowMeta);
+    card.querySelector(".atp-site-del").addEventListener("click", function () {
+      if (atpSiteCards().length <= 1) return;
+      card.remove();
+      atpSyncRowMeta();
+    });
+    $("atpSiteRows").appendChild(card);
+    if (window.bmiPasangCari) window.bmiPasangCari(card.querySelector(".atp-s-cluster"));
+    atpSyncRowMeta();
+  }
   function atpForm() {
+    var sites = atpSiteCards().map(function (card) {
+      return {
+        kota: card.querySelector(".atp-s-kota").value.trim(),
+        cluster: card.querySelector(".atp-s-cluster").value.trim(),
+        tglAtp: card.querySelector(".atp-s-tgl").value,
+        nominal1: card.querySelector(".atp-s-n1").value,
+        nominal2: card.querySelector(".atp-s-n2").value
+      };
+    });
+    var first = sites[0] || {};
     return {
-      tglAju: $("atpTglAju").value, tglAtp: $("atpTglAtp").value,
-      cluster: $("atpCluster").value.trim(),
-      regionRpm: $("atpRegionRpm").value.trim(), regionSite: $("atpRegionSite").value.trim(),
-      nominal1: $("atpNom1").value, nominal2: $("atpNom2").value,
+      tglAju: $("atpTglAju").value,
+      tglAtp: first.tglAtp || "",
+      cluster: first.cluster || "",
+      regionRpm: $("atpRegionRpm").value.trim(),
+      regionSite: first.kota || "BANJARMASIN",
+      kotaBuat: $("atpKotaBuat").value.trim(),
+      keperluan: $("atpKeperluan").value.trim(),
+      jabatan: $("atpJabatan").value.trim(),
+      sites: sites,
       rekening: $("atpRekening").value.trim(),
-      rpm: $("atpRpm").value.trim(), pengaju: $("atpPengaju").value.trim(), penyetuju: $("atpPenyetuju").value.trim()
+      rpm: $("atpRpm").value.trim(),
+      pengaju: $("atpPengaju").value.trim(),
+      penyetuju: $("atpPenyetuju").value.trim()
     };
   }
-  function atpTotal() {
-    var t = (Number($("atpNom1").value) || 0) + (Number($("atpNom2").value) || 0);
-    $("atpTotal").textContent = "Total entertain: Rp " + t.toLocaleString("id-ID");
-  }
+  function atpTotal() { atpSyncRowMeta(); }
   function atpBusy(on, msg) {
     $("atpPreview").disabled = on; $("atpSave").disabled = on;
+    $("atpAddSite").disabled = on; $("atpAddSiteTop").disabled = on;
     $("atpStatus").textContent = msg || "";
   }
   function atpWarn(list) { $("atpWarn").textContent = (list && list.length) ? "Perhatian: " + list.join(" ") : ""; }
@@ -6500,13 +6582,15 @@ function cocokCari(teks, q) {
     shown.style.animation = "none"; void shown.offsetWidth; shown.style.animation = "rpFadeIn .35s ease";
     
     if (!ba && !$("atpTglAju").value) { $("atpTglAju").value = ymd(new Date()); }
+    if (!ba && !atpSiteCards().length) atpAddRow();
     if (!ba) atpTotal();
   }
   ["rpTabBa", "rpTabAtp", "goBaGen", "goBaSubmit", "goBoqSubmit", "goBoqGen"].forEach(function (id) { $(id).addEventListener("click", function (e) { rpRipple(e, this); }); });
   $("rpTabBa").addEventListener("click", function () { setRpmTab("ba"); });
   $("rpTabAtp").addEventListener("click", function () { setRpmTab("atp"); });
-  $("atpNom1").addEventListener("input", atpTotal);
-  $("atpNom2").addEventListener("input", atpTotal);
+  $("atpAddSite").addEventListener("click", function () { atpAddRow(); });
+  $("atpAddSiteTop").addEventListener("click", function () { atpAddRow(); });
+  atpAddRow();
   // Panel proses (kit animasi BMI): langkah berjalan selama server bekerja, lalu centang hijau / silang merah.
   function atpProc(o) { try { if (window.BMI && BMI.process) BMI.process.open(o); } catch (e) {} }
   function atpStep(i) { try { if (window.BMI && BMI.process) BMI.process.step(i); } catch (e) {} }
@@ -6541,8 +6625,10 @@ function cocokCari(teks, q) {
     }).atpPreview(ACCESS, atpForm());
   });
   $("atpSave").addEventListener("click", function () {
+    var payload = atpForm();
+    var msgLabel = payload.sites.length > 1 ? (payload.sites.length + " site · " + payload.regionRpm) : (payload.cluster || payload.regionRpm);
     atpWarn([]); atpBusy(true, "Menerbitkan FORM ATP...");
-    atpProc({ title: 'Menerbitkan FORM ATP', msg: $("atpCluster").value.trim(), note: 'Jangan tutup halaman ini',
+    atpProc({ title: 'Menerbitkan FORM ATP', msg: msgLabel, note: 'Jangan tutup halaman ini',
       steps: ['Memeriksa isian', 'Membuat PDF FORM ATP', 'Menyimpan ke Drive & sheet FORM ATP', 'Mengunduh PDF'] });
     var tm = atpTimers([[1, 900], [2, 3500]]);
     google.script.run.withSuccessHandler(function (r) {
@@ -6560,7 +6646,7 @@ function cocokCari(teks, q) {
       tm.forEach(clearTimeout);
       var m = (e && e.message) || String(e);
       atpBusy(false, "Gagal: " + m); atpFail('FORM ATP gagal diterbitkan', m);
-    }).atpCreate(ACCESS, atpForm());
+    }).atpCreate(ACCESS, payload);
   });
 })();
 </script>
@@ -6651,6 +6737,7 @@ function cocokCari(teks, q) {
     box.addEventListener('pointerdown', function (e) { if (e.target.closest('.cari-item')) e.preventDefault(); });
     box.addEventListener('click', function (e) { var b = e.target.closest('.cari-item'); if (b) ambil(+b.getAttribute('data-i')); });
   }
+  window.bmiPasangCari = pasang;
   function mulai() { Array.prototype.forEach.call(document.querySelectorAll('input[list]'), pasang); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mulai); else mulai();
 })();

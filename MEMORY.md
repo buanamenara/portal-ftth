@@ -17,7 +17,10 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 `.github/workflows/deploy-apps-script.yml`. Waspang punya health check `?api=json`.
 
 ## Status & pekerjaan menunggu
-*Terakhir diperbarui 2026-12-02 17:52 WITA.*
+*Terakhir diperbarui 2026-12-02 18:02 WITA.*
+- **FORM ATP Multi-Site dalam 1 PDF (`portal-ftth-gas/Kode.gs`, `portal-ftth-gas/Form.html`, `ftth.html`):**
+  - Menyesuaikan format FORM ATP dengan instruksi penggabungan pengajuan banyak site dalam 1 form PDF (tetap mendukung 1 site maupun 2–50 site sekaligus lewat tombol `+ Tambah Site` dengan pencarian site otomatis `window.bmiPasangCari`).
+  - Halaman 1 (`FORM PENGAJUAN DANA ATP`) menampilkan tabel `INFORMASI PENGAJUAN` (2 kolom) dan tabel ber-border `DAFTAR SITE YANG MENGAJUKAN DANA ATP` (`No. | Kota | Cluster / SF / MF | Hari / Tanggal Survey | Dana ATP`) beserta total dana dan paragraf pertanggungjawaban baru; Halaman 2 (`PERSETUJUAN BIAYA ENTERTAIN`) menampilkan rentang tanggal entertain, rujukan daftar site halaman 1, rincian & total budget, tanda tangan 2 kolom, dan 3 butir Note; tetap diterbitkan sebagai **PDF** via Google Docs (`atpPdf_`), tersimpan di Drive + sheet `FORM ATP`, dan otomatis mengisi `ATP Start`/`RECTI Start` di `DATA BASE` untuk seluruh site dalam pengajuan.
 - **Sakelar ON/OFF IRIS per Grup (`portal-waspang/Kode.gs`):**
   - Menambahkan sakelar `BOT_GRUP_OFF` (1 slot JSON Script Property) + alias region `ptk`/`bjm` di `BOT_REGION_ALIAS_`: perintah admin `grup ptk off` / `grup ptk on` (atau `grup utama off` / `on`, alias `iris grup ...`, serta pintasan `!grup off` / `!grup on` dari dalam grup oleh `WA_OWNER`).
   - Saat grup berstatus OFF: seluruh jadwal (`botJadwal_`), `botSoreKirim_`, laporan/foto WA (`waEnqueue_`), cek Daily Report (`botCekDaily_`), BA baru (`botBaBaru_`), stiker/perkenalan, antrean `waPull_`, serta balasan perintah/sapaan di grup itu (`waCmdIsi_`) dihentikan total tanpa menghapus pengaturan grup dan tanpa melempar laporan region tersebut ke grup utama (data portal tetap tersimpan di sheet & Drive). `BOT_PANDUAN_VERSI_` dinaikkan ke `2026-12-02-2`.
