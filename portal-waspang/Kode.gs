@@ -821,7 +821,7 @@ function waCmdIsi_(p) {
       if (cmd === 'iris' && BOT_IRIS_KENALAN_.test(arg)) { out = owner ? botPerkenalan_(p, /\bkirim\b/i.test(arg)) : ''; break; }   // khusus admin
       if (cmd === 'iris' && /^sapa\b/i.test(arg)) { out = owner ? botSapaOrang_(p, arg.replace(/^sapa\s*/i, '')) : ''; if (!out) return { status: 'success', reply: '' }; break; }
       if (cmd === 'iris' && /^(stiker|sticker)\b/i.test(arg)) { out = owner ? botStiker_(p, arg.replace(/^\S+\s*/, '')) : ''; if (!out) return { status: 'success', reply: '' }; break; }
-      if (cmd === 'iris' && owner && p.chat !== 'group' && !hadPrefix && !p._fromMenu && BOT_OWNER_SAPA_RE_.test(arg)) {
+      if (cmd === 'iris' && owner && p.chat !== 'group' && !hadPrefix && !p._fromMenu && !BOT_AI_PENGATURAN_.test(arg) && BOT_OWNER_SAPA_RE_.test(arg)) {
         BOT_SAPA_PAKSA_ = true;
         try { out = botSapa_(p, text); } finally { BOT_SAPA_PAKSA_ = false; }
         cmd = 'sapa';
@@ -914,15 +914,77 @@ function botMenuPilih_(p, owner, label) {
   return r;
 }
 
-// ---- !iris <pertanyaan> (alias !tanya): jawaban AI dari data proyek (prototipe, Groq API yang kompatibel OpenAI). ----
-// Script Property: GROQ_API_KEY (kunci dari console.groq.com, jangan ditulis di repo), BOT_AI = 'on' | 'off' (bawaan mati),
-// BOT_AI_MODEL (bawaan BOT_AI_MODEL_), BOT_AI_KUOTA (pertanyaan per hari, bawaan BOT_AI_KUOTA_). Hitungan harian di BOT_AI_HARI.
+// ---- !iris <pertanyaan> (alias !tanya): jawaban AI multi-provider gratis dengan failover otomatis. ----
+// Script Property kunci AI (isi minimal satu; makin banyak makin kebal batas gratis, jangan ditulis di repo):
+//   GROQ_API_KEY       (console.groq.com)          - gratis ~1.000/hari
+//   GEMINI_API_KEY     (aistudio.google.com/apikey)- gratis tanpa kartu kredit
+//   SAMBANOVA_API_KEY  (cloud.sambanova.ai)        - gratis tanpa kartu kredit
+//   MISTRAL_API_KEY    (console.mistral.ai)        - gratis Free Mode tanpa kartu kredit
+//   OPENROUTER_API_KEY (openrouter.ai/keys)        - router otomatis model :free
+//   CEREBRAS_API_KEY   (cloud.cerebras.ai)         - ekstra opsional
+// Pengaturan lain: BOT_AI = 'on' | 'off' (bawaan mati), BOT_AI_KUOTA (pertanyaan/hari, bawaan 500),
+// BOT_AI_URUTAN (mis. 'groq,gemini,sambanova,mistral,openrouter,cerebras'), BOT_AI_MODEL (Groq) atau
+// BOT_AI_MODEL_<PROVIDER> (mis. BOT_AI_MODEL_GEMINI). Hitungan harian di BOT_AI_HARI.
 // Angka tetap dihitung IRIS dengan fungsi perintah yang sudah ada (progres, rekap, stok, BA); AI hanya merangkai jawaban dari
-// data itu. Nomor HP dibuang sebelum data dikirim ke AI. Admin: iris, iris on, iris off, iris kuota <n>, iris model <id>.
+// data itu. Nomor HP dibuang sebelum data dikirim ke AI. Admin: iris, iris on, iris off, iris tes, iris kuota <n>, iris model, iris urutan.
 var BOT_AI_URL_ = 'https://api.groq.com/openai/v1/chat/completions';
 var BOT_AI_MODEL_ = 'openai/gpt-oss-120b', BOT_AI_KUOTA_ = 500, BOT_AI_BLOK_MAX_ = 5000, BOT_AI_DATA_MAX_ = 12000;
-var BOT_AI_PENGATURAN_ = /^((on|off|nyala|mati|aktif)|kuota\s+\d+|model\s+\S+)?$/i;
+var BOT_AI_CD_DETIK_ = 180;
+var BOT_AI_PROVIDERS_ = [
+  { id: 'groq', nama: 'Groq', keyProp: 'GROQ_API_KEY', modelProp: 'BOT_AI_MODEL_GROQ',
+    type: 'openai', url: 'https://api.groq.com/openai/v1/chat/completions',
+    model: 'openai/gpt-oss-120b', fallbackModel: 'llama-3.3-70b-versatile', daftar: 'console.groq.com' },
+  { id: 'gemini', nama: 'Gemini', keyProp: 'GEMINI_API_KEY', modelProp: 'BOT_AI_MODEL_GEMINI',
+    type: 'gemini', url: 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
+    model: 'gemini-3.5-flash-lite', fallbackModel: 'gemini-3.8-flash', daftar: 'aistudio.google.com/apikey' },
+  { id: 'sambanova', nama: 'SambaNova', keyProp: 'SAMBANOVA_API_KEY', modelProp: 'BOT_AI_MODEL_SAMBANOVA',
+    type: 'openai', url: 'https://api.sambanova.ai/v1/chat/completions',
+    model: 'gpt-oss-120b', fallbackModel: 'gemma-4-31B-it', daftar: 'cloud.sambanova.ai' },
+  { id: 'mistral', nama: 'Mistral', keyProp: 'MISTRAL_API_KEY', modelProp: 'BOT_AI_MODEL_MISTRAL',
+    type: 'openai', url: 'https://api.mistral.ai/v1/chat/completions',
+    model: 'mistral-small-latest', fallbackModel: '', daftar: 'console.mistral.ai' },
+  { id: 'openrouter', nama: 'OpenRouter', keyProp: 'OPENROUTER_API_KEY', modelProp: 'BOT_AI_MODEL_OPENROUTER',
+    type: 'openai', url: 'https://openrouter.ai/api/v1/chat/completions',
+    model: 'openrouter/free', fallbackModel: '', daftar: 'openrouter.ai/keys' },
+  { id: 'cerebras', nama: 'Cerebras', keyProp: 'CEREBRAS_API_KEY', modelProp: 'BOT_AI_MODEL_CEREBRAS',
+    type: 'openai', url: 'https://api.cerebras.ai/v1/chat/completions',
+    model: 'gpt-oss-120b', fallbackModel: 'qwen-3.8-27b', daftar: 'cloud.cerebras.ai' }
+];
+var BOT_AI_PENGATURAN_ = /^((on|off|nyala|mati|aktif|tes|test)|kuota\s+\d+|model\s+\S+(?:\s+\S+)?|urutan\s+\S+)?$/i;
 var BOT_AI_UMUM_ = ['cluster', 'site', 'fwa', 'uplink', 'mainfeeder', 'subfeeder', 'hubfeeder', 'jalan', 'desa', 'kec', 'kel', 'line'];
+
+function botAiDaftar_(props) {
+  var raw = String((props && props.getProperty('BOT_AI_URUTAN')) || '').toLowerCase(),
+    byId = {}, out = [], seen = {};
+  BOT_AI_PROVIDERS_.forEach(function (pv) { byId[pv.id] = pv; });
+  if (raw) {
+    raw.split(/[,\s>]+/).forEach(function (id) {
+      if (byId[id] && !seen[id]) { seen[id] = true; out.push(byId[id]); }
+    });
+  }
+  BOT_AI_PROVIDERS_.forEach(function (pv) {
+    if (!seen[pv.id]) { seen[pv.id] = true; out.push(pv); }
+  });
+  return out;
+}
+function botAiAktifList_(props) {
+  return botAiDaftar_(props).filter(function (pv) {
+    return !!String((props && props.getProperty(pv.keyProp)) || '').trim();
+  });
+}
+function botAiAdaKunci_(props) { return botAiAktifList_(props).length > 0; }
+function botAiModelOf_(props, pv) {
+  var m = String((props && props.getProperty(pv.modelProp)) || '').trim();
+  if (!m && pv.id === 'groq') m = String((props && props.getProperty('BOT_AI_MODEL')) || '').trim();
+  return m || pv.model;
+}
+function botAiCatat_(props, q, res) {
+  q.n = (Number(q.n) || 0) + 1;
+  if (!q.p || typeof q.p !== 'object') q.p = {};
+  if (res && res.provider) q.p[res.provider] = (Number(q.p[res.provider]) || 0) + 1;
+  if (res && res.nama) q.last = res.nama;
+  props.setProperty('BOT_AI_HARI', JSON.stringify(q));
+}
 
 // ---- Sapaan: pesan grup yang menyebut IRIS tanpa perintah (mis. "salam kenal IRIS") dijawab sopan + tawaran bantuan. ----
 // Jeda per pengirim BOT_SAPA_JEDA_ detik supaya tidak ramai. Tanya IRIS aktif = dijawab AI (memakai kuota), selain itu teks tetap.
@@ -935,22 +997,21 @@ function botSapa_(p, text) {
   }
   var isOwner = waOwner_(p.from);
   var props = PropertiesService.getScriptProperties(), nama = isOwner ? 'Bos' : String(p.fromName || '').split(/\s*\|\s*|\s+[-•]\s+/)[0].replace(/[*_~`]/g, '').trim();
-  var bantu = '> Ketik ' + waKode_(p.chat === 'group' ? '!menu' : 'menu') + ' untuk pilihan' + (props.getProperty('BOT_AI') === 'on' && props.getProperty('GROQ_API_KEY') ? ', atau ' + waKode_((p.chat === 'group' ? '!' : '') + 'iris <pertanyaan>') + ' untuk tanya apa saja.' : '.');
-  var key = props.getProperty('GROQ_API_KEY');
-  if (key && props.getProperty('BOT_AI') === 'on') {
+  var adaKunci = botAiAdaKunci_(props);
+  var bantu = '> Ketik ' + waKode_(p.chat === 'group' ? '!menu' : 'menu') + ' untuk pilihan' + (props.getProperty('BOT_AI') === 'on' && adaKunci ? ', atau ' + waKode_((p.chat === 'group' ? '!' : '') + 'iris <pertanyaan>') + ' untuk tanya apa saja.' : '.');
+  if (adaKunci && props.getProperty('BOT_AI') === 'on') {
     var hari = botWita_(Date.now(), 'yyyy-MM-dd'), q = {}, kuota = Number(props.getProperty('BOT_AI_KUOTA')) || BOT_AI_KUOTA_;
     try { q = JSON.parse(props.getProperty('BOT_AI_HARI') || '{}') || {}; } catch (e) {}
-    if (q.d !== hari) q = { d: hari, n: 0 };
+    if (q.d !== hari) q = { d: hari, n: 0, p: {} };
     if (kuota - q.n > botAiCadangan_(kuota)) {   // sisa jatah disimpan untuk pertanyaan proyek
-      var res = botAiPanggil_(key, props.getProperty('BOT_AI_MODEL') || BOT_AI_MODEL_, String(text).slice(0, 300), '',
+      var res = botAiPanggil_(props, String(text).slice(0, 300), '',
         isOwner
           ? 'TUGAS KHUSUS: pimpinanmu (WA_OWNER) menyapamu atau mengajak ngobrol (pesannya di bawah). Selalu panggil dia dengan sebutan "Bos" (jangan panggil nama lain). Balas 1-3 kalimat saja: sopan, hangat, dan sigap, tanggapi isi pesannya dengan wajar, lalu tanyakan apakah ada yang bisa kamu bantu, Bos. Jangan memberi daftar perintah, jangan memakai poin, jangan memakai catatan sumber.'
           : ('TUGAS KHUSUS: anggota grup' + (nama ? ' bernama ' + nama : '') + ' menyebut namamu dalam obrolan (pesannya di bawah). ' +
             'Balas 1-3 kalimat saja: sopan dan hangat, sapa namanya bila ada, tanggapi isi pesannya dengan wajar, lalu tanyakan ' +
             'apakah ada yang bisa kamu bantu. Jangan memberi daftar perintah, jangan memakai poin, jangan memakai catatan sumber.'));
       if (res.ok) {
-        q.n++;
-        props.setProperty('BOT_AI_HARI', JSON.stringify(q));
+        botAiCatat_(props, q, res);
         return res.teks.split('\n').slice(0, 4).join('\n') + '\n\n' + bantu;
       }
     }
@@ -990,7 +1051,7 @@ var BOT_IRIS_KARAKTER_ = [
 
 // iris perkenalan: di grup = langsung tampil di grup itu; di chat pribadi = pratinjau, "iris perkenalan kirim" = kirim ke semua grup.
 function botPerkenalan_(p, kirim) {
-  var props = PropertiesService.getScriptProperties(), aiAktif = props.getProperty('BOT_AI') === 'on' && props.getProperty('GROQ_API_KEY');
+  var props = PropertiesService.getScriptProperties(), aiAktif = props.getProperty('BOT_AI') === 'on' && botAiAdaKunci_(props);
   var s = ['👋 *Halo semuanya, kenalan dulu ya!*', '',
     'Saya *IRIS*, Asisten Proyek BMI.',
     'Nama saya diambil dari *Iris*, utusan pembawa pesan dalam mitologi Yunani yang menjembatani langit dan bumi lewat pelangi, ' +
@@ -1147,26 +1208,26 @@ function botTanya_(p, owner, arg) {
   if (!arg) return ['*Tanya IRIS*', 'Tulis pertanyaan setelah ' + waKode_(g + 'iris') + ', bahasa sehari-hari saja.', '',
     '_contoh:_', '- ' + waKode_(g + 'iris kenapa progres lawahan lambat minggu ini?'), '- ' + waKode_(g + 'iris stok kabel 24c cukup?'),
     '- ' + waKode_(g + 'iris site mana belum lapor hari ini?'), '- ' + waKode_(g + 'iris buatkan pesan sopan untuk mandor yang telat lapor')].join('\n');
-  var key = props.getProperty('GROQ_API_KEY');
-  if (!key || props.getProperty('BOT_AI') !== 'on') {
-    return owner ? ['🔒 *Tanya IRIS belum aktif*', '- Isi Script Property ' + waKode_('GROQ_API_KEY'), '- Lalu ketik ' + waKode_('iris on')].join('\n')
+  if (!botAiAdaKunci_(props) || props.getProperty('BOT_AI') !== 'on') {
+    return owner ? ['🔒 *Tanya IRIS belum aktif*',
+      '- Isi minimal satu Script Property AI gratis: ' + BOT_AI_PROVIDERS_.map(function (pv) { return waKode_(pv.keyProp); }).join(', '),
+      '- Lalu ketik ' + waKode_('iris on')].join('\n')
       : '🔒 *Tanya IRIS belum dinyalakan admin.*\n> Sementara pakai perintah biasa: ' + waKode_(g + 'bantu');
   }
   var hari = botWita_(Date.now(), 'yyyy-MM-dd'), q = {}, kuota = Number(props.getProperty('BOT_AI_KUOTA')) || BOT_AI_KUOTA_;
   try { q = JSON.parse(props.getProperty('BOT_AI_HARI') || '{}') || {}; } catch (e) {}
-  if (q.d !== hari) q = { d: hari, n: 0 };
+  if (q.d !== hari) q = { d: hari, n: 0, p: {} };
   var data = botAiData_(arg, owner && p.chat !== 'group'), sisa = kuota - q.n, cadangan = botAiCadangan_(kuota), proyek = data.sumber.length > 0;
   // Jatah habis: tetap menjawab seperti rekan kerja, pakai data perintah IRIS apa adanya (tanpa AI).
   if (sisa <= 0) return botAiTanpaAi_(data, g, 'habis');
   // Sisa jatah disimpan untuk pertanyaan proyek: pertanyaan umum tidak dijawab AI lagi hari ini.
   if (!proyek && sisa <= cadangan) return botAiTanpaAi_(data, g, 'umum', cadangan);
-  var res = botAiPanggil_(key, props.getProperty('BOT_AI_MODEL') || BOT_AI_MODEL_, arg, data.teks,
+  var res = botAiPanggil_(props, arg, data.teks,
     owner ? 'PENANYA ADALAH PIMPINANMU (WA_OWNER): selalu panggil/sapa dia dengan sebutan "Bos" (mis. "Siap Bos," atau "...ya, Bos.") secara natural dan sopan.' : '');
   if (!res.ok) return res.pesan;
-  q.n++;
-  var peringatan = !q.w && kuota - q.n <= cadangan;
+  var peringatan = !q.w && kuota - (q.n + 1) <= cadangan;
   if (peringatan) q.w = true;
-  props.setProperty('BOT_AI_HARI', JSON.stringify(q));
+  botAiCatat_(props, q, res);
   var tanya = String(arg).replace(/\s+/g, ' ').trim(), cek = data.sites.length ? waKode_(g + 'progres ' + data.sites[0].name.toLowerCase()) : waKode_(g + 'bantu');
   return ['*iRIS*', '> _' + (tanya.length > 120 ? tanya.slice(0, 117) + '...' : tanya).replace(/[_*]/g, '') + '_', '', res.teks, '',
     '━━━━━━━━━━━━━━━━',
@@ -1255,8 +1316,71 @@ function botAiSite_(t) {
   return out;
 }
 
-// Panggil Groq. -> {ok: true, teks} atau {ok: false, pesan}
-function botAiPanggil_(key, model, tanya, data, khusus) {
+// Panggil satu provider AI (OpenAI-compatible atau Gemini native). -> {ok, teks, code, rateLimit, authErr, detail}
+function botAiSatu_(pv, key, model, sistem, tanya, maxTok) {
+  var url = pv.url, headers = {}, payload, r;
+  if (pv.type === 'gemini') {
+    url = pv.url.replace('{model}', encodeURIComponent(model));
+    headers['x-goog-api-key'] = key;
+    // Gemini 3.5+/3.8+ menolak parameter sampling lama (temperature/top_p/top_k), cukup maxOutputTokens.
+    payload = {
+      systemInstruction: { parts: [{ text: sistem }] },
+      contents: [{ role: 'user', parts: [{ text: String(tanya).slice(0, 1500) }] }],
+      generationConfig: { maxOutputTokens: maxTok || 1800 }
+    };
+  } else {
+    headers.Authorization = 'Bearer ' + key;
+    if (pv.id === 'openrouter') {
+      headers['HTTP-Referer'] = 'https://buanamenara.github.io/portal-ftth/';
+      headers['X-Title'] = 'IRIS Portal BMI';
+    }
+    payload = {
+      model: model, temperature: 0.3, max_tokens: maxTok || 1800,
+      messages: [{ role: 'system', content: sistem }, { role: 'user', content: String(tanya).slice(0, 1500) }]
+    };
+    if (pv.id === 'groq' && /^openai\/gpt-oss/.test(model)) {
+      payload.reasoning_effort = 'low';
+      payload.include_reasoning = false;
+    }
+  }
+  try {
+    r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: headers,
+      payload: JSON.stringify(payload), muteHttpExceptions: true });
+  } catch (e) {
+    return { ok: false, code: 0, rateLimit: false, authErr: false, detail: String(e && e.message || e).slice(0, 160) };
+  }
+  var code = r.getResponseCode(), raw = '', j = {};
+  try { raw = String(r.getContentText() || ''); j = JSON.parse(raw) || {}; } catch (e) {}
+  var teks = '';
+  if (code === 200) {
+    if (pv.type === 'gemini') {
+      var parts = j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
+      if (Array.isArray(parts)) {
+        teks = parts.filter(function (pt) { return pt && !pt.thought && pt.text; })
+          .map(function (pt) { return String(pt.text); }).join('\n').trim();
+      }
+    } else {
+      var msg = j.choices && j.choices[0] && j.choices[0].message;
+      teks = msg ? String(msg.content || '').trim() : '';
+    }
+  }
+  if (teks) return { ok: true, code: 200, teks: teks };
+  var errMsg = (j.error && (j.error.message || j.error.code)) || raw.slice(0, 160);
+  return {
+    ok: false, code: code,
+    rateLimit: code === 429 || /rate.?limit|quota|resource_exhausted/i.test(String(errMsg)),
+    authErr: code === 401 || code === 403,
+    detail: String(errMsg || '').slice(0, 160)
+  };
+}
+
+// Panggil AI multi-provider gratis secara berurutan (auto-failover bila kuota 429 / error / kunci ditolak).
+// -> {ok: true, teks, provider, nama, model} atau {ok: false, pesan}
+function botAiPanggil_(props, tanya, data, khusus) {
+  var aktif = botAiAktifList_(props);
+  if (!aktif.length) {
+    return { ok: false, pesan: '🔑 *Belum ada kunci AI IRIS.*\n> Isi minimal satu Script Property AI gratis lalu ketik ' + waKode_('iris on') };
+  }
   var sistem = [
     BOT_IRIS_KARAKTER_,
     'Kamu asisten serba bisa untuk tim proyek ini.',
@@ -1274,47 +1398,115 @@ function botAiPanggil_(key, model, tanya, data, khusus) {
     khusus ? '\n' + khusus : '',
     '', 'Hari ini: ' + botWita_(Date.now(), 'dd/MM/yyyy') + ' (WITA).', '', 'DATA:', data || '(tidak ada data proyek yang cocok dengan pertanyaan)'
   ].join('\n');
-  var body = { model: model, temperature: 0.3, max_tokens: 1800,
-    messages: [{ role: 'system', content: sistem }, { role: 'user', content: String(tanya).slice(0, 1500) }] };
-  if (/^openai\/gpt-oss/.test(model)) { body.reasoning_effort = 'low'; body.include_reasoning = false; }
-  var r;
-  try {
-    r = UrlFetchApp.fetch(BOT_AI_URL_, { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + key },
-      payload: JSON.stringify(body), muteHttpExceptions: true });
-  } catch (e) { return { ok: false, pesan: '📡 *IRIS belum tersambung ke AI.*\n> Coba lagi sebentar lagi.' }; }
-  var code = r.getResponseCode(), j = {};
-  try { j = JSON.parse(r.getContentText()) || {}; } catch (e) {}
-  if (code === 429) return { ok: false, pesan: '⏳ *IRIS sedang ramai.*\n> Batas gratis AI penuh sebentar, coba lagi beberapa menit lagi.' };
-  if (code === 401 || code === 403) return { ok: false, pesan: '🔑 *Kunci AI IRIS ditolak.*\n> Admin: periksa Script Property ' + waKode_('GROQ_API_KEY') };
-  var msg = code === 200 && j.choices && j.choices[0] && j.choices[0].message, teks = msg ? String(msg.content || '').trim() : '';
-  if (!teks) {
-    console.log('AI gagal ' + code + ': ' + String(r.getContentText()).slice(0, 300));
-    return { ok: false, pesan: '⚠️ *IRIS belum bisa menjawab* _(kode ' + code + ')_.\n> Coba lagi, atau pakai perintah biasa: ' + waKode_('!bantu') };
+  var cache = CacheService.getScriptCache(), segar = [], jeda = [];
+  aktif.forEach(function (pv) {
+    if (cache.get('ai_cd_' + pv.id)) jeda.push(pv); else segar.push(pv);
+  });
+  var antrean = segar.concat(jeda);   // coba yang sehat dulu; bila semua sedang jeda tetap dicoba ulang
+  var ada429 = false, semuaAuth = true, gagal = [], lastCode = 0;
+  for (var i = 0; i < antrean.length; i++) {
+    var pv = antrean[i], key = String(props.getProperty(pv.keyProp) || '').trim();
+    if (!key) continue;
+    var utama = botAiModelOf_(props, pv), daftarModel = [utama];
+    if (pv.fallbackModel && pv.fallbackModel !== utama) daftarModel.push(pv.fallbackModel);
+    var kena429Semua = true;
+    for (var j = 0; j < daftarModel.length; j++) {
+      var mdl = daftarModel[j], res = botAiSatu_(pv, key, mdl, sistem, tanya, 1800);
+      if (res.ok) {
+        try { cache.remove('ai_cd_' + pv.id); } catch (e) {}
+        var teks = res.teks.replace(/\*\*(.+?)\*\*/g, '*$1*').replace(/^#+\s*/gm, '').replace(/`/g, '');
+        return { ok: true, teks: teks.slice(0, 6000), provider: pv.id, nama: pv.nama, model: mdl };
+      }
+      lastCode = res.code;
+      gagal.push(pv.id + '(' + mdl + '):' + res.code);
+      console.log('AI ' + pv.id + ' [' + mdl + '] gagal ' + res.code + ': ' + res.detail);
+      if (res.rateLimit) ada429 = true; else kena429Semua = false;
+      if (!res.authErr) semuaAuth = false;
+      if (res.authErr) break;   // kunci ditolak: tidak perlu coba model cadangan di provider yang sama
+    }
+    if (kena429Semua) {
+      try { cache.put('ai_cd_' + pv.id, '1', BOT_AI_CD_DETIK_); } catch (e) {}
+    }
   }
-  teks = teks.replace(/\*\*(.+?)\*\*/g, '*$1*').replace(/^#+\s*/gm, '').replace(/`/g, '');
-  return { ok: true, teks: teks.slice(0, 6000) };
+  if (semuaAuth && gagal.length) {
+    var namaKunci = aktif.map(function (pv) { return waKode_(pv.keyProp); }).join(', ');
+    return { ok: false, pesan: '🔑 *Kunci AI IRIS ditolak.*\n> Admin: periksa Script Property ' + namaKunci };
+  }
+  if (ada429) return { ok: false, pesan: '⏳ *Semua AI gratis sedang penuh sementara.*\n> Coba lagi beberapa menit lagi.' };
+  return { ok: false, pesan: '⚠️ *IRIS belum bisa menjawab* _(kode ' + lastCode + ')_.\n> Coba lagi, atau pakai perintah biasa: ' + waKode_('!bantu') };
 }
 
-// Admin: iris | iris on | iris off | iris kuota <n> | iris model <id>
+// Admin: iris | iris on | iris off | iris tes | iris kuota <n> | iris model [provider] <id> | iris urutan <list|reset>
 function botAiCmd_(arg) {
   var props = PropertiesService.getScriptProperties(), a = String(arg || '').trim(), m;
+  var byId = {};
+  BOT_AI_PROVIDERS_.forEach(function (pv) { byId[pv.id] = pv; });
   if (/^(on|nyala|aktif)$/i.test(a)) {
-    if (!props.getProperty('GROQ_API_KEY')) return ['🔑 *Kunci Groq belum diisi*', '- Isi Script Property ' + waKode_('GROQ_API_KEY') + ' _(lihat Panduan API IRIS)_', '- Lalu ketik ' + waKode_('iris on')].join('\n');
+    if (!botAiAdaKunci_(props)) {
+      return ['🔑 *Belum ada kunci AI gratis yang diisi*',
+        '- Isi minimal satu Script Property: ' + BOT_AI_PROVIDERS_.map(function (pv) { return waKode_(pv.keyProp); }).join(', '),
+        '- Lalu ketik ' + waKode_('iris on')].join('\n');
+    }
     props.setProperty('BOT_AI', 'on');
   } else if (/^(off|mati)$/i.test(a)) props.setProperty('BOT_AI', 'off');
-  else if ((m = a.match(/^kuota\s+(\d+)$/i))) props.setProperty('BOT_AI_KUOTA', String(Math.max(1, Number(m[1]))));
-  else if ((m = a.match(/^model\s+(\S+)$/i))) props.setProperty('BOT_AI_MODEL', m[1]);
-  else if (a) return '*Pengaturan Tanya IRIS*\n' + ['iris', 'iris on', 'iris off', 'iris kuota 100', 'iris model ' + BOT_AI_MODEL_].map(function (x) { return '- ' + waKode_(x); }).join('\n');
-  var q = {}, hari = botWita_(Date.now(), 'yyyy-MM-dd');
+  else if (/^(tes|test)$/i.test(a)) {
+    var siap = botAiAktifList_(props);
+    if (!siap.length) return '🔑 *Belum ada kunci AI yang terisi untuk dites.*';
+    var cache = CacheService.getScriptCache(), baris = ['🧪 *Uji Koneksi AI Gratis IRIS*'];
+    siap.forEach(function (pv) {
+      var key = String(props.getProperty(pv.keyProp) || '').trim(), mdl = botAiModelOf_(props, pv), t0 = Date.now();
+      var res = botAiSatu_(pv, key, mdl, 'Balas tepat satu kata: OK', 'Tes koneksi', 32), ms = Date.now() - t0;
+      if (res.ok) {
+        try { cache.remove('ai_cd_' + pv.id); } catch (e) {}
+        baris.push('- ✅ *' + pv.nama + '* (' + mdl + ') · ' + ms + ' ms');
+      } else if (res.rateLimit) {
+        baris.push('- ⏳ *' + pv.nama + '* (' + mdl + ') · limit 429');
+      } else if (res.authErr) {
+        baris.push('- 🔑 *' + pv.nama + '* (' + mdl + ') · kunci ditolak (' + res.code + ')');
+      } else {
+        baris.push('- ❌ *' + pv.nama + '* (' + mdl + ') · kode ' + res.code);
+      }
+    });
+    return baris.join('\n');
+  } else if ((m = a.match(/^kuota\s+(\d+)$/i))) {
+    props.setProperty('BOT_AI_KUOTA', String(Math.max(1, Number(m[1]))));
+  } else if ((m = a.match(/^model\s+(\S+)(?:\s+(\S+))?$/i))) {
+    var p1 = m[1].toLowerCase(), p2 = m[2];
+    if (p2 && byId[p1]) {
+      if (/^(reset|default|bawaan)$/i.test(p2)) props.deleteProperty(byId[p1].modelProp);
+      else props.setProperty(byId[p1].modelProp, p2);
+    } else {
+      if (/^(reset|default|bawaan)$/i.test(m[1])) { props.deleteProperty('BOT_AI_MODEL'); props.deleteProperty('BOT_AI_MODEL_GROQ'); }
+      else props.setProperty('BOT_AI_MODEL', m[1]);
+    }
+  } else if ((m = a.match(/^urutan\s+(\S+)$/i))) {
+    if (/^(reset|default|bawaan)$/i.test(m[1])) props.deleteProperty('BOT_AI_URUTAN');
+    else {
+      var valid = m[1].toLowerCase().split(/[,\s>]+/).filter(function (id) { return !!byId[id]; });
+      if (!valid.length) return '⚠️ Nama provider tidak dikenal. Pilihan: ' + BOT_AI_PROVIDERS_.map(function (pv) { return waKode_(pv.id); }).join(', ');
+      props.setProperty('BOT_AI_URUTAN', valid.join(','));
+    }
+  } else if (a) {
+    return '*Pengaturan Tanya IRIS*\n' + ['iris', 'iris on', 'iris off', 'iris tes', 'iris kuota 1500',
+      'iris urutan gemini,groq,sambanova,mistral,openrouter', 'iris model gemini gemini-3.8-flash'].map(function (x) { return '- ' + waKode_(x); }).join('\n');
+  }
+  var q = {}, hari = botWita_(Date.now(), 'yyyy-MM-dd'), cache = CacheService.getScriptCache();
   try { q = JSON.parse(props.getProperty('BOT_AI_HARI') || '{}') || {}; } catch (e) {}
-  var aktif = props.getProperty('BOT_AI') === 'on' && props.getProperty('GROQ_API_KEY');
-  return ['*Tanya IRIS*',
-    '- Status: ' + (aktif ? '🟢 *aktif*' : '🔴 *mati*'),
-    '- Kunci Groq: ' + (props.getProperty('GROQ_API_KEY') ? '✅ terisi' : '⚠️ belum diisi'),
-    '- Model: ' + (props.getProperty('BOT_AI_MODEL') || BOT_AI_MODEL_),
-    '- Hari ini: *' + (q.d === hari ? q.n : 0) + '* / ' + (Number(props.getProperty('BOT_AI_KUOTA')) || BOT_AI_KUOTA_) + ' pertanyaan',
-    '- ' + botAiCadangan_(Number(props.getProperty('BOT_AI_KUOTA')) || BOT_AI_KUOTA_) + ' terakhir disimpan untuk soal proyek',
-    '', '> ' + [aktif ? 'iris off' : 'iris on', 'iris kuota <n>'].map(waKode_).join(' · ')].join('\n');
+  var daftar = botAiDaftar_(props), terisi = botAiAktifList_(props), aktif = props.getProperty('BOT_AI') === 'on' && terisi.length > 0;
+  var kuota = Number(props.getProperty('BOT_AI_KUOTA')) || BOT_AI_KUOTA_;
+  var barisPv = daftar.map(function (pv) {
+    var ada = !!String(props.getProperty(pv.keyProp) || '').trim();
+    var cd = ada && cache.get('ai_cd_' + pv.id);
+    var hit = q.d === hari && q.p && q.p[pv.id] ? ' · ' + q.p[pv.id] + 'x' : '';
+    return '  - ' + (ada ? (cd ? '⏳' : '✅') : '⚪') + ' *' + pv.nama + '*: ' +
+      (ada ? botAiModelOf_(props, pv) + (cd ? ' _(jeda limit)_' : '') + hit : 'kosong (' + waKode_(pv.keyProp) + ')');
+  });
+  return ['*Tanya IRIS · Multi-AI Gratis*',
+    '- Status: ' + (aktif ? '🟢 *aktif*' : '🔴 *mati*') + ' (' + terisi.length + '/' + daftar.length + ' AI terpasang)',
+    '- Hari ini: *' + (q.d === hari ? q.n : 0) + '* / ' + kuota + ' pertanyaan' + (q.d === hari && q.last ? ' _(terakhir: ' + q.last + ')_' : ''),
+    '- ' + botAiCadangan_(kuota) + ' terakhir disimpan untuk soal proyek',
+    '- Urutan failover:'].concat(barisPv, [
+    '', '> ' + [aktif ? 'iris off' : 'iris on', 'iris tes', 'iris kuota <n>', 'iris urutan <list>'].map(waKode_).join(' · ')]).join('\n');
 }
 
 // Batas panjang pesan. WhatsApp sendiri menerima sampai ~65.000 huruf; balasan langsung dibatasi 20.000 supaya masih nyaman dibaca.
@@ -3603,7 +3795,7 @@ function botLog_(arg) {
 // panduan lengkap : PDF dengan perintah admin dan jadwal ke admin, hanya untuk WA_OWNER dan selalu ke chat pribadi admin.
 // PDF dibuat sekali dari daftar di bawah lalu disimpan di Drive (BOT_PANDUAN / BOT_PANDUAN_ADMIN); versi baru = BOT_PANDUAN_VERSI_ diganti.
 // Script Property opsional BOT_PANDUAN_FILE = ID file PDF di Drive untuk memakai PDF tim buatan sendiri.
-var BOT_PANDUAN_VERSI_ = '2026-11-19-1';
+var BOT_PANDUAN_VERSI_ = '2026-12-02-1';
 // Baris ['#Judul'] = judul kelompok di tabel perintah.
 var BOT_PANDUAN_TIM_ = [
   ['#Cek data proyek'],
@@ -3685,7 +3877,7 @@ var BOT_PANDUAN_ADMIN_ = [
   ['backup', 'Backup spreadsheet FTTH + Waspang ke Drive sekarang.', 'backup'],
   ['grup', 'Grup WhatsApp per region. ' + '<b>grup pontianak &lt;nama grup WA&gt;</b>: laporan, cek, BA, revisi, Today\'s Plan, pengingat 17:30, rekap Senin / tanggal 1, dan site tanpa laporan untuk site region Pontianak dikirim ke grup itu; region lain tetap ke grup utama. Perintah dari grup region (rekap, mingguan, bulanan) otomatis hanya region itu, tambah <b>semua</b> untuk semua region. <b>grup pontianak pic &lt;nama&gt;</b> = PIC Today\'s Plan; <b>grup pontianak tim &lt;nama&gt;</b> = pindahkan anggota tim yang di-tag 17:30 (bawaan: dari site yang paling sering dilaporkan). <b>grup pontianak hapus</b> = kembali satu grup.', 'grup | grup pontianak Report Pontianak'],
   ['pulihkan', 'Setiap Daily Report dan log foto juga disalin ke tab JURNAL WASPANG (spreadsheet LOG ARSIP). Tiap jam IRIS mencocokkan jurnal dengan spreadsheet Waspang; baris yang hilang (mis. versi spreadsheet dikembalikan) ditulis lagi otomatis dan admin diberi tahu. Perintah ini menjalankan pengecekan sekarang. Laporan yang memang mau dihapus: pakai revisi &lt;site&gt; lalu revisi hapus.', 'pulihkan'],
-  ['iris [on | off | kuota &lt;n&gt; | model &lt;id&gt;]', 'Tanya IRIS (!iris, AI). iris = status dan pemakaian hari ini. iris on butuh Script Property GROQ_API_KEY (kunci dari console.groq.com). Kuota bawaan 500 pertanyaan per hari (batas gratis Groq sekitar 1.000 per hari).', 'iris | iris on | iris off | iris kuota 800'],
+  ['iris [on | off | tes | kuota &lt;n&gt; | urutan &lt;list&gt; | model [pv] &lt;id&gt;]', 'Tanya IRIS (!iris, AI multi-provider gratis dengan failover otomatis). Mendukung GROQ_API_KEY, GEMINI_API_KEY, SAMBANOVA_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY, dan CEREBRAS_API_KEY di Script Properties. Bila satu AI kena limit (429), otomatis berpindah ke AI berikutnya. iris tes = uji koneksi semua kunci yang terisi.', 'iris | iris tes | iris urutan gemini,groq | iris kuota 1500'],
   ['iris sapa &lt;nama&gt; [| pesannya]', 'IRIS menyapa anggota grup, mis. yang menyapa IRIS saat gateway belum bisa membaca sapaan. Di grup dibalas di grup itu; di chat pribadi dikirim ke grup utama. Disusul stiker sesuai kata.', 'iris sapa Mahmudi | salam kenal IRIS'],
   ['iris stiker jadwal / otomatis on|off', 'Stiker otomatis: setelah Today\'s Plan 07:00 (Senin/Sabtu gaspol, Selasa/Kamis semangat, Rabu/Jumat hatihati), rekap mingguan dan bulanan (mantap), 12:00 dan 19:00 (ingat, hanya bila ada yang belum lapor), 17:30 (ingat bila ada yang belum lapor, terimakasih bila semua sudah), Daily Report pertama tiap grup per hari (laporanmasuk), perkenalan (perkenalan), dan saat IRIS disapa (sesuai kata: makasih, wkwk, ngopi, otw, siap, ...). Stiker yang filenya belum ada dilewati.', 'iris stiker jadwal | iris stiker otomatis off'],
   ['iris stiker [&lt;nama&gt; [kirim]]', 'Stiker IRIS dari folder Drive IRIS Stiker (file .webp). iris stiker = daftar. Di grup langsung terkirim ke grup itu; di chat pribadi dikirim ke chat itu dulu, tambah kirim untuk ke grup utama dan grup region. Perkenalan (iris perkenalan kirim) otomatis disusul stiker halo bila ada.', 'iris stiker | iris stiker mantap | iris stiker halo kirim'],
