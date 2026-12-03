@@ -364,18 +364,41 @@ async function onMessage(m) {
   if (doc && !(isXlsx && /^[!\/]?stokwh\b/i.test(text))) return;
   if (!text || text.length > (isGroup ? 300 : 4000)) return;   // chat pribadi boleh panjang (daftar permit)
   let gk = '', sebut = false;
+  const ctx = (msg.extendedTextMessage && msg.extendedTextMessage.contextInfo) || {};
+  const isHapusPesan = /^[!\/]?hapuspesan$/i.test(text);
   if (isGroup) {
-    // Selain perintah "!", pesan yang menyebut IRIS (kata "iris" atau tag nomor IRIS) juga diteruskan supaya IRIS menyapa balik.
+    // Selain perintah "!", izinkan reply "hapuspesan" (tanpa !) atau pesan yang menyebut IRIS.
     if (!/^[!\/]/.test(text)) {
-      const ctx = (msg.extendedTextMessage && msg.extendedTextMessage.contextInfo) || {};
-      const me = sock.user || {}, aku = [me.id, me.lid].filter(Boolean).map(j => jidNormalizedUser(j));
-      const ditag = (ctx.mentionedJid || []).some(j => aku.includes(jidNormalizedUser(j)));
-      const dibalas = ctx.participant && aku.includes(jidNormalizedUser(ctx.participant)) && /\biris\b/i.test(text);
-      sebut = ditag || /\biris\b/i.test(text) || dibalas;
-      if (!sebut) return;
+      if (isHapusPesan && ctx.stanzaId) {
+        text = '!hapuspesan';
+      } else {
+        const me = sock.user || {}, aku = [me.id, me.lid].filter(Boolean).map(j => jidNormalizedUser(j));
+        const ditag = (ctx.mentionedJid || []).some(j => aku.includes(jidNormalizedUser(j)));
+        const dibalas = ctx.participant && aku.includes(jidNormalizedUser(ctx.participant)) && /\biris\b/i.test(text);
+        sebut = ditag || /\biris\b/i.test(text) || dibalas;
+        if (!sebut) return;
+      }
     }
     gk = await groupKeyOf(chat);
     if (gk === null) return;   // grup lain yang kebetulan diikuti nomor ini
+  } else if (isHapusPesan) {
+    text = '!hapuspesan';
+  }
+  // Ambil detail pesan yang di-reply (khusus !hapuspesan).
+  let quotedId = '', quotedText = '', quotedTime = 0, quotedFromMe = false;
+  if (isHapusPesan && ctx.stanzaId) {
+    quotedId = String(ctx.stanzaId);
+    const batchRec = sentBatches[quotedId];
+    const me = sock.user || {}, aku = [me.id, me.lid].filter(Boolean).map(j => jidNormalizedUser(j));
+    quotedFromMe = !!batchRec || !!(ctx.participant && aku.includes(jidNormalizedUser(ctx.participant)));
+    let qm = ctx.quotedMessage || {};
+    if (qm.ephemeralMessage && qm.ephemeralMessage.message) qm = qm.ephemeralMessage.message;
+    if (qm.viewOnceMessage && qm.viewOnceMessage.message) qm = qm.viewOnceMessage.message;
+    if (qm.viewOnceMessageV2 && qm.viewOnceMessageV2.message) qm = qm.viewOnceMessageV2.message;
+    const qDoc = qm.documentMessage || (qm.documentWithCaptionMessage && qm.documentWithCaptionMessage.message && qm.documentWithCaptionMessage.message.documentMessage);
+    quotedText = String(qm.conversation || (qm.extendedTextMessage && qm.extendedTextMessage.text) || (qm.imageMessage && qm.imageMessage.caption) || (qDoc && qDoc.caption) || (batchRec && batchRec.caption) || '').trim();
+    const logHit = msgLog.find(x => x.id === quotedId);
+    quotedTime = (batchRec && batchRec.t) || (logHit && logHit.t) || 0;
   }
   let excel;
   if (doc) {
@@ -392,7 +415,25 @@ async function onMessage(m) {
   const from = isGroup ? await phoneOf(k.participant, k.participantAlt) : await phoneOf(chat, k.remoteJidAlt);
   // Pet iRIS: bergerak saat IRIS memproses perintah / pertanyaan / sapaan (grup maupun chat pribadi), lalu bersorak saat menjawab.
   panel.petEvent('dengar');
-  const { reply, poll: menu } = await api({ action: 'WA_CMD', chat: isGroup ? 'group' : 'dm', from, fromName: m.pushName || '', jid: chat, grup: gk, text, excel, canPoll: true, sebut });
+  const apiRes = await api({
+    action: 'WA_CMD', chat: isGroup ? 'group' : 'dm', from, fromName: m.pushName || '', jid: chat, grup: gk,
+    text, excel, canPoll: true, sebut,
+    quotedId: quotedId || undefined, quotedText: quotedText || undefined, quotedTime: quotedTime || undefined
+  });
+  let { reply, poll: menu, deleteQuoted } = apiRes;
+  if (deleteQuoted && quotedId && !FAKE) {
+    const batchRec = sentBatches[quotedId];
+    const delKeys = (batchRec && Array.isArray(batchRec.keys) && batchRec.keys.length)
+      ? batchRec.keys
+      : [{ remoteJid: chat, id: quotedId, fromMe: quotedFromMe, participant: isGroup && !quotedFromMe ? ctx.participant : undefined }];
+    let delOk = 0, delErr = '';
+    for (const dk of delKeys) {
+      try { await sock.sendMessage(chat, { delete: dk }); delOk++; }
+      catch (e) { delErr = e && e.message ? e.message : String(e); }
+    }
+    log('Tarik pesan WA (' + delOk + '/' + delKeys.length + '):', quotedId, delErr ? ('err=' + delErr) : '');
+    if (!delOk && delErr && reply) reply += '\n⚠️ _Pesan WA gagal ditarik (' + delErr.slice(0, 60) + '; mungkin lewat batas waktu WA ±48 jam)._';
+  }
   if (menu) {
     await sendMenuPoll(chat, menu);
     log('Menu polling dikirim', isGroup ? '(grup)' : '(pribadi ' + from + ')');
@@ -403,6 +444,23 @@ async function onMessage(m) {
   panel.petEvent('jawab');
   log('Perintah dijawab:', text.split(/\s+/)[0], isGroup ? '(grup)' : '(pribadi ' + from + ')');
   panel.count('cmd'); panel.event('bot', text.split(/\s+/).slice(0, 3).join(' ').slice(0, 40));
+}
+
+// Rekam kunci pesan WA per batch laporan (DATA/sent-batches.json) agar !hapuspesan pada 1 foto menarik seluruh foto 1 batch.
+const BATCH_FILE = path.join(DATA, 'sent-batches.json');
+let sentBatches = {};
+try { sentBatches = JSON.parse(fs.readFileSync(BATCH_FILE, 'utf8')) || {}; } catch (e) {}
+function saveSentBatch(keys, caption) {
+  const valid = (keys || []).filter(k => k && k.id);
+  if (!valid.length) return;
+  const rec = { t: Date.now(), caption: String(caption || '').slice(0, 1500), keys: valid };
+  for (const k of valid) sentBatches[k.id] = rec;
+  const ids = Object.keys(sentBatches);
+  if (ids.length > 300) {
+    ids.sort((a, b) => (sentBatches[b].t || 0) - (sentBatches[a].t || 0));
+    for (const id of ids.slice(300)) delete sentBatches[id];
+  }
+  try { fs.writeFileSync(BATCH_FILE, JSON.stringify(sentBatches)); } catch (e) {}
 }
 
 // Tag anggota grup: Apps Script menulis "@628..." di teks dan nomornya di mentions. Grup yang memakai LID butuh
@@ -434,22 +492,30 @@ async function sendJob(job) {
     if (!jid) job.text = '⚠️ _Grup region ' + job.grup + ' belum ditemukan, dikirim ke grup ini._\n\n' + (job.text || '');
   }
   jid = jid || await targetJid();
-  const files = job.files || [];
+  const files = job.files || [], sentKeys = [];
   if (!files.length) {
-    await sock.sendMessage(jid, await withMentions(job.text || '', job.mentions));
+    const s0 = await sock.sendMessage(jid, await withMentions(job.text || '', job.mentions));
+    if (s0 && s0.key) sentKeys.push(s0.key);
+    saveSentBatch(sentKeys, job.text || '');
     return;
   }
   for (let i = 0; i < files.length; i++) {
     const f = await api({ action: 'WA_FILE', key: job.key, id: files[i].id });
     const buf = Buffer.from(f.base64, 'base64');
     const caption = i === 0 ? (job.text || '') : '';
+    let sent;
     // Stiker IRIS (.webp): stiker tidak punya keterangan, jadi teks (bila ada) dikirim dulu sebagai pesan biasa.
     if (files[i].stiker || f.mime === 'image/webp' || /\.webp$/i.test(f.name || '')) {
-      if (caption) await sock.sendMessage(jid, await withMentions(caption, job.mentions));
-      await sock.sendMessage(jid, { sticker: buf });
-    } else if (/^image\//.test(f.mime)) await sock.sendMessage(jid, { image: buf, caption });
-    else await sock.sendMessage(jid, { document: buf, mimetype: f.mime, fileName: f.name, caption });
+      if (caption) {
+        const sc = await sock.sendMessage(jid, await withMentions(caption, job.mentions));
+        if (sc && sc.key) sentKeys.push(sc.key);
+      }
+      sent = await sock.sendMessage(jid, { sticker: buf });
+    } else if (/^image\//.test(f.mime)) sent = await sock.sendMessage(jid, { image: buf, caption });
+    else sent = await sock.sendMessage(jid, { document: buf, mimetype: f.mime, fileName: f.name, caption });
+    if (sent && sent.key) sentKeys.push(sent.key);
   }
+  saveSentBatch(sentKeys, job.text || '');
 }
 
 let busy = false;

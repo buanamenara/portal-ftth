@@ -873,6 +873,9 @@ function waCmdIsi_(p) {
       out = botStokWh_(p, arg, owner); break;
     case 'hapusba':
       out = botHapusBa_(p, owner, arg); break;
+    case 'hapuspesan':
+      if (!owner) return { status: 'success', reply: '' };
+      return botHapusPesan_(p);
     case 'revisi':
       out = botRevisi_(p, owner, arg); break;
     case 'iris': case 'tanya':   // !iris <pertanyaan> = jawaban AI dari data proyek; admin: iris, iris on/off/kuota/model = pengaturan
@@ -3044,6 +3047,100 @@ function botBelum_() {
   return s.join('\n');
 }
 
+// ---- !hapuspesan (khusus WA_OWNER, reply ke pesan IRIS): tarik pesan WA + bila laporan foto, hapus juga di LOG FOTO WASPANG, JURNAL, & Drive (Trash). ----
+function botParseFotoCaption_(qt) {
+  var t = String(qt || '').replace(/\r/g, '').replace(/[*`]/g, '');
+  if (!/LAPORAN WASPANG/i.test(t) || !/Site Name\s*:/i.test(t)) return null;
+  var ambil = function (re) {
+    var m = t.match(re);
+    return m ? String(m[1] || '').replace(/_/g, '_').trim() : '';
+  };
+  var notesM = t.match(/Catatan\s*:\s*\n?([\s\S]+)$/i);
+  return {
+    site: ambil(/Site Name\s*:\s*([^\n]+)/i),
+    sow: ambil(/SOW\s*:\s*([^\n]+)/i),
+    progress: ambil(/Progress\s*:\s*([^\n]+)/i),
+    waspang: ambil(/Waspang\s*:\s*([^\n]+)/i),
+    notes: notesM ? String(notesM[1] || '').trim() : ''
+  };
+}
+function botDriveIdDariUrl_(u) {
+  var m = String(u || '').match(/\/d\/([-\w]{20,})|[?&]id=([-\w]{20,})/);
+  return m ? (m[1] || m[2] || '') : '';
+}
+function botHapusPesan_(p) {
+  if (!p.quotedId) {
+    return { status: 'success', reply: waText_('✦ ↪️ Balas (*reply*) pesan dari IRIS yang mau dihapus dengan ' + waKode_('!hapuspesan') + '.') };
+  }
+  var parsed = botParseFotoCaption_(p.quotedText);
+  if (!parsed || !parsed.site) {
+    p.cmd = 'hapuspesan';
+    return { status: 'success', deleteQuoted: true, reply: waText_('✦ 🗑️ Pesan IRIS ditarik dari WhatsApp.') };
+  }
+  p.cmd = 'hapuspesan';
+  var sh = getWaspangSpreadsheet_().getSheetByName('LOG FOTO WASPANG');
+  if (!sh || sh.getLastRow() < 2) {
+    return { status: 'success', deleteQuoted: true, reply: waText_('✦ 🗑️ Pesan WA ditarik.\n> Sheet LOG FOTO WASPANG kosong / baris sudah tidak ada.') };
+  }
+  var h = sheetHeader_(sh), last = sh.getLastRow(), vals = sh.getRange(2, 1, last - 1, h.width).getValues();
+  var c = {
+    ts: h.idx['timestamp'], site: h.idx['site name'], sow: h.idx['sow'],
+    wasp: h.idx['nama waspang'], kat: h.idx['kategori pekerjaan'], sub: h.idx['subfolder / fat'],
+    url: h.idx['link foto drive'], note: h.idx['catatan lapangan']
+  };
+  var wantSite = cleanClusterNameForSync_(parsed.site).toLowerCase();
+  var wantSow = String(parsed.sow || '').trim().toLowerCase();
+  var wantWasp = String(parsed.waspang || '').trim().toLowerCase();
+  var wantProg = String(parsed.progress || '').trim().toLowerCase();
+  var wantNote = String(parsed.notes || '').trim().toLowerCase();
+  var qTime = Number(p.quotedTime) || 0, now = Date.now(), hits = [];
+  for (var i = vals.length - 1; i >= 0; i--) {
+    var r = vals[i];
+    var rSite = cleanClusterNameForSync_(r[c.site]).toLowerCase();
+    if (!rSite || rSite !== wantSite) continue;
+    if (wantSow && c.sow !== undefined && String(r[c.sow] || '').trim().toLowerCase() !== wantSow) continue;
+    if (wantWasp && c.wasp !== undefined && String(r[c.wasp] || '').trim().toLowerCase() !== wantWasp) continue;
+    var rTs = r[c.ts] instanceof Date ? r[c.ts].getTime() : Date.parse(String(r[c.ts] || ''));
+    if (isNaN(rTs)) rTs = 0;
+    if (qTime && rTs && Math.abs(rTs - qTime) > 20 * 60000) continue;
+    if (!qTime && rTs && now - rTs > 72 * 3600000) continue;   // jaga agar tidak menyentuh unggahan lama > 3 hari
+    if (wantNote && c.note !== undefined) {
+      var rNote = String(r[c.note] || '').trim().toLowerCase();
+      if (rNote && rNote !== wantNote) continue;
+    } else if (wantProg) {
+      var rKat = (c.kat !== undefined ? String(r[c.kat] || '') : '') + ' ' + (c.sub !== undefined ? String(r[c.sub] || '') : '');
+      if (rKat.trim() && rKat.toLowerCase().indexOf(wantProg) < 0) continue;
+    }
+    hits.push({ idx: i, rowNum: i + 2, ts: rTs, row: r });
+  }
+  if (!hits.length) {
+    return { status: 'success', deleteQuoted: true, reply: waText_('✦ 🗑️ Pesan WA ditarik.\n> Baris cocok di LOG FOTO WASPANG tidak ditemukan (mungkin sudah terhapus sebelumnya).') };
+  }
+  // Ambil hanya 1 batch unggahan terbaru (dalam rentang 3 menit dari baris cocok paling akhir).
+  var anchorTs = hits[0].ts;
+  var batch = anchorTs ? hits.filter(function (x) { return !x.ts || Math.abs(anchorTs - x.ts) <= 3 * 60000; }) : [hits[0]];
+  batch.sort(function (a, b) { return b.rowNum - a.rowNum; });   // hapus dari baris bawah ke atas
+  var trashed = 0;
+  batch.forEach(function (x) {
+    if (c.url !== undefined) {
+      var fid = botDriveIdDariUrl_(x.row[c.url]);
+      if (fid) {
+        try { DriveApp.getFileById(fid).setTrashed(true); trashed++; } catch (e) { console.error('Trash foto gagal ' + fid + ': ' + e); }
+      }
+    }
+    try { jurnalTandai_(jurnalKunci_('LOG FOTO WASPANG', h, x.row), 'hapus'); } catch (e) { console.error('Jurnal hapus foto: ' + e); }
+    sh.deleteRow(x.rowNum);
+  });
+  return {
+    status: 'success', deleteQuoted: true,
+    reply: waText_(['✦ 🗑️ *Laporan foto dihapus*',
+      '- Site: *' + parsed.site + '*',
+      '- Pesan WA ditarik',
+      '- `LOG FOTO WASPANG`: *' + batch.length + '* baris dihapus & ditandai di jurnal',
+      '- Drive: *' + trashed + '* file dipindah ke Trash _(aman 30 hari)_'].join('\n'))
+  };
+}
+
 // foto [site] : dokumentasi foto dari LOG FOTO WASPANG. Dengan site = jumlah foto per kategori, unggahan terakhir, folder Drive.
 // Tanpa site = site yang mengunggah foto 7 hari terakhir.
 function botFoto_(arg) {
@@ -3910,7 +4007,7 @@ function botLog_(arg) {
 // panduan lengkap : PDF dengan perintah admin dan jadwal ke admin, hanya untuk WA_OWNER dan selalu ke chat pribadi admin.
 // PDF dibuat sekali dari daftar di bawah lalu disimpan di Drive (BOT_PANDUAN / BOT_PANDUAN_ADMIN); versi baru = BOT_PANDUAN_VERSI_ diganti.
 // Script Property opsional BOT_PANDUAN_FILE = ID file PDF di Drive untuk memakai PDF tim buatan sendiri.
-var BOT_PANDUAN_VERSI_ = '2026-12-02-2';
+var BOT_PANDUAN_VERSI_ = '2026-12-03-1';
 // Baris ['#Judul'] = judul kelompok di tabel perintah.
 var BOT_PANDUAN_TIM_ = [
   ['#Cek data proyek'],
@@ -3997,6 +4094,7 @@ var BOT_PANDUAN_ADMIN_ = [
   ['iris stiker jadwal / otomatis on|off', 'Stiker otomatis: setelah Today\'s Plan 07:00 (Senin/Sabtu gaspol, Selasa/Kamis semangat, Rabu/Jumat hatihati), rekap mingguan dan bulanan (mantap), 12:00 dan 19:00 (ingat, hanya bila ada yang belum lapor), 17:30 (ingat bila ada yang belum lapor, terimakasih bila semua sudah), Daily Report pertama tiap grup per hari (laporanmasuk), perkenalan (perkenalan), dan saat IRIS disapa (sesuai kata: makasih, wkwk, ngopi, otw, siap, ...). Stiker yang filenya belum ada dilewati.', 'iris stiker jadwal | iris stiker otomatis off'],
   ['iris stiker [&lt;nama&gt; [kirim]]', 'Stiker IRIS dari folder Drive IRIS Stiker (file .webp). iris stiker = daftar. Di grup langsung terkirim ke grup itu; di chat pribadi dikirim ke chat itu dulu, tambah kirim untuk ke grup utama dan grup region. Perkenalan (iris perkenalan kirim) otomatis disusul stiker halo bila ada.', 'iris stiker | iris stiker mantap | iris stiker halo kirim'],
   ['iris perkenalan [kirim]', 'IRIS memperkenalkan diri (siapa IRIS, asal nama, apa yang bisa dibantu, cara pakai). Diketik di grup = langsung tampil di grup itu. Di chat pribadi = pratinjau; iris perkenalan kirim = dikirim ke grup utama dan grup region. Hanya admin.', 'iris perkenalan | iris perkenalan kirim'],
+  ['!hapuspesan (reply pesan IRIS)', 'Tarik/hapus pesan IRIS di grup WA (Delete for everyone, khusus admin). Jika yang di-reply adalah Laporan Foto (LAPORAN WASPANG), otomatis ikut menghapus barisnya di LOG FOTO WASPANG, menandai JURNAL WASPANG, dan memindahkan file fotonya di Drive ke Trash.', 'reply pesan IRIS -> !hapuspesan atau hapuspesan'],
   ['backup bersih', 'Backup lama di Drive (folder Backup Portal BMI dan BMI-FTTH Backup) dipindah ke Sampah, hanya yang terbaru per spreadsheet disisakan. Otomatis juga tiap kali backup mingguan jalan.', 'backup bersih'],
   ['panduan lengkap', 'PDF ini, selalu dikirim ke chat pribadi admin.', 'panduan lengkap']
 ];
