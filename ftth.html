@@ -1445,6 +1445,29 @@
   .bmi-pc-act[hidden]{display:none}
   .bmi-pc-act button{font:700 13.5px var(--bmi-font);border:0;border-radius:999px;padding:10px 18px;background:var(--bmi-ink);color:#fff;cursor:pointer}
 
+  /* 5b. Dialog konfirmasi beranimasi (pengganti confirm() bawaan browser) */
+  #bmiDlg{position:fixed;inset:0;z-index:100002;background:rgba(0,0,0,.45);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;visibility:hidden;transition:opacity .22s ease,visibility .22s ease}
+  #bmiDlg.on{opacity:1;visibility:visible}
+  .bmi-dc{width:100%;max-width:420px;background:#fff;border-radius:20px;border-top:4px solid var(--bmi-gold);padding:22px 22px 18px;font-family:var(--bmi-font);color:var(--bmi-ink);box-shadow:0 24px 60px rgba(0,0,0,.3);transform:translateY(14px) scale(.96);transition:transform .26s cubic-bezier(.22,1,.36,1)}
+  #bmiDlg.on .bmi-dc{transform:none}
+  .bmi-dc.danger{border-top-color:var(--bmi-err)}
+  .bmi-dc-h{display:flex;align-items:flex-start;gap:12px}
+  .bmi-dc-ic{width:42px;height:42px;border-radius:13px;background:#F6F1E6;color:var(--bmi-gold-d);display:flex;align-items:center;justify-content:center;flex:none}
+  .bmi-dc.danger .bmi-dc-ic{background:#FBEAE6;color:var(--bmi-err)}
+  #bmiDlg.on .bmi-dc-ic{animation:bmiPop .38s ease}
+  .bmi-dc-t{font-weight:700;font-size:16px;line-height:1.3;margin-top:2px}
+  .bmi-dc-m{color:var(--bmi-mut);font-size:13px;margin-top:4px;line-height:1.5}
+  .bmi-dc-box{margin-top:12px;padding:10px 12px;border-radius:12px;background:#FAF7F0;border:1px solid #EFE8DA;font-size:12.5px;line-height:1.45;color:var(--bmi-ink);word-break:break-word}
+  .bmi-dc-box b{display:block;font-size:13px;color:var(--bmi-ink)}
+  .bmi-dc-act{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+  .bmi-dc-act button{font:700 13.5px var(--bmi-font);border-radius:999px;padding:10px 18px;cursor:pointer;transition:transform .14s ease,filter .15s ease,background .15s ease}
+  .bmi-dc-act button:active{transform:scale(.97)}
+  .bmi-dc-cancel{border:1.5px solid #E6DECD;background:#fff;color:var(--bmi-ink)}
+  .bmi-dc-cancel:hover{background:#FAF7F0}
+  .bmi-dc-ok{border:0;background:var(--bmi-ink);color:var(--bmi-gold)}
+  .bmi-dc-ok:hover{filter:brightness(1.08)}
+  .bmi-dc.danger .bmi-dc-ok{background:var(--bmi-err);color:#fff}
+
   /* 6. Progress berangka (memuat foto 3 dari 6, upload) */
   .bmi-prog-l{display:flex;justify-content:space-between;font:500 12.5px var(--bmi-font);color:var(--bmi-mut);margin-bottom:6px;font-variant-numeric:tabular-nums}
   .bmi-prog-l b{color:var(--bmi-ink)}
@@ -1648,6 +1671,50 @@ function cocokCari(teks, q) {
       q('.bmi-pc-act').hidden = false;
     },
     close: function () { clearInterval(procTimer); if (proc) proc.classList.remove('on'); }
+  };
+
+  /* ---------- 5b. Dialog konfirmasi beranimasi ---------- */
+  var dlg = null, dlgRes = null;
+  function dlgEl() {
+    if (dlg) return dlg;
+    dlg = el('div'); dlg.id = 'bmiDlg'; dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true');
+    dlg.innerHTML = '<div class="bmi-dc"><div class="bmi-dc-h"><div class="bmi-dc-ic"></div><div><div class="bmi-dc-t"></div><div class="bmi-dc-m"></div></div></div>' +
+      '<div class="bmi-dc-box" hidden></div><div class="bmi-dc-act"><button type="button" class="bmi-dc-cancel">Batal</button><button type="button" class="bmi-dc-ok">Ya</button></div></div>';
+    document.body.appendChild(dlg);
+    function finish(v) {
+      dlg.classList.remove('on');
+      var r = dlgRes; dlgRes = null;
+      if (r) r(!!v);
+    }
+    dlg.querySelector('.bmi-dc-cancel').onclick = function () { finish(false); };
+    dlg.querySelector('.bmi-dc-ok').onclick = function () { finish(true); };
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) finish(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && dlg && dlg.classList.contains('on')) finish(false); });
+    return dlg;
+  }
+  var ICON_TRASH = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
+  var ICON_WARN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+  BMI.confirm = function (o) {
+    o = o || {};
+    var d = dlgEl(), card = d.querySelector('.bmi-dc');
+    card.classList.toggle('danger', !!o.danger);
+    d.querySelector('.bmi-dc-ic').innerHTML = o.danger ? ICON_TRASH : ICON_WARN;
+    d.querySelector('.bmi-dc-t').textContent = o.title || 'Konfirmasi';
+    d.querySelector('.bmi-dc-m').textContent = o.msg || '';
+    var box = d.querySelector('.bmi-dc-box');
+    if (o.detail || o.detailTitle) {
+      box.hidden = false;
+      box.innerHTML = (o.detailTitle ? '<b>' + esc(o.detailTitle) + '</b>' : '') + (o.detail ? esc(o.detail) : '');
+    } else {
+      box.hidden = true; box.innerHTML = '';
+    }
+    d.querySelector('.bmi-dc-cancel').textContent = o.cancelText || 'Batal';
+    d.querySelector('.bmi-dc-ok').textContent = o.okText || (o.danger ? 'Hapus' : 'Lanjutkan');
+    return new Promise(function (resolve) {
+      if (dlgRes) dlgRes(false);
+      dlgRes = resolve;
+      requestAnimationFrame(function () { d.classList.add('on'); });
+    });
   };
 
   /* ---------- 6. Progress berangka ---------- */
@@ -5881,11 +5948,15 @@ function cocokCari(teks, q) {
         .rpmSaveSign(sig.b64, sig.mime);
     });
     $('rpSignRpmDel').addEventListener('click', function () {
-      if (!confirm('Hapus tanda tangan RPM yang tersimpan?')) return;
-      GSR
-        .withSuccessHandler(function () { $('rpSignInfo').className = 'hint'; $('rpSignInfo').textContent = 'Tanda tangan RPM dihapus.'; $('rpSignRpmPrev').style.display = 'none'; rp.signRpmUrl = ''; rp.signRpmPending = null; $('rpSignRpmFile').value = ''; })
-        .withFailureHandler(function (err) { alert('Gagal menghapus: ' + err.message); })
-        .rpmSaveSign('', '');
+      var run = function () {
+        GSR
+          .withSuccessHandler(function () { $('rpSignInfo').className = 'hint'; $('rpSignInfo').textContent = 'Tanda tangan RPM dihapus.'; $('rpSignRpmPrev').style.display = 'none'; rp.signRpmUrl = ''; rp.signRpmPending = null; $('rpSignRpmFile').value = ''; if (window.BMI) BMI.toast('Tanda tangan RPM dihapus.', 'ok'); })
+          .withFailureHandler(function (err) { if (window.BMI) BMI.toast('Gagal menghapus: ' + err.message, 'err'); else alert('Gagal menghapus: ' + err.message); })
+          .rpmSaveSign('', '');
+      };
+      if (window.BMI && BMI.confirm) {
+        BMI.confirm({ danger: true, title: 'Hapus tanda tangan RPM?', msg: 'Tanda tangan RPM yang tersimpan akan dihapus dari Drive dan kolom tanda tangan BA berikutnya akan kosong.', okText: 'Hapus TTD' }).then(function (ok) { if (ok) run(); });
+      } else if (confirm('Hapus tanda tangan RPM yang tersimpan?')) run();
     });
 
     // Tanda tangan Mandor tersimpan per nama Mandor (dipakai otomatis di setiap BA untuk Mandor itu)
@@ -5943,24 +6014,29 @@ function cocokCari(teks, q) {
     });
     $('rpSignMDel').addEventListener('click', function () {
       var nm = $('rpMandor').value.trim();
-      if (!nm) { alert('Isi nama Mandor dulu.'); return; }
-      if (!rpMandorHasSign()) { alert('Belum ada tanda tangan tersimpan untuk ' + nm + '.'); return; }
-      if (!confirm('Hapus tanda tangan ' + nm + ' yang tersimpan?')) return;
+      if (!nm) { if (window.BMI) BMI.toast('Isi nama Mandor dulu.', 'err'); else alert('Isi nama Mandor dulu.'); return; }
+      if (!rpMandorHasSign()) { if (window.BMI) BMI.toast('Belum ada tanda tangan tersimpan untuk ' + nm + '.', 'info'); else alert('Belum ada tanda tangan tersimpan untuk ' + nm + '.'); return; }
       var b = this;
-      b.disabled = true;
-      GSR
-        .withSuccessHandler(function () {
-          b.disabled = false;
-          var k = rpNorm(nm);
-          rp.mandorSigns = rp.mandorSigns.filter(function (n) { return rpNorm(n) !== k; });
-          delete rp.mandorSignUrls[k];
-          rp.signM = null; $('rpSignMFile').value = ''; $('rpSignMPrev').style.display = 'none';
-          rpMandorInfo();
-          $('rpSignMInfo').className = 'hint';
-          $('rpSignMInfo').textContent = 'Tanda tangan ' + nm + ' dihapus.';
-        })
-        .withFailureHandler(function (err) { b.disabled = false; alert('Gagal menghapus: ' + err.message); })
-        .rpmSaveMandorSign(nm, '', '');
+      var run = function () {
+        b.disabled = true;
+        GSR
+          .withSuccessHandler(function () {
+            b.disabled = false;
+            var k = rpNorm(nm);
+            rp.mandorSigns = rp.mandorSigns.filter(function (n) { return rpNorm(n) !== k; });
+            delete rp.mandorSignUrls[k];
+            rp.signM = null; $('rpSignMFile').value = ''; $('rpSignMPrev').style.display = 'none';
+            rpMandorInfo();
+            $('rpSignMInfo').className = 'hint';
+            $('rpSignMInfo').textContent = 'Tanda tangan ' + nm + ' dihapus.';
+            if (window.BMI) BMI.toast('Tanda tangan ' + nm + ' dihapus.', 'ok');
+          })
+          .withFailureHandler(function (err) { b.disabled = false; if (window.BMI) BMI.toast('Gagal menghapus: ' + err.message, 'err'); else alert('Gagal menghapus: ' + err.message); })
+          .rpmSaveMandorSign(nm, '', '');
+      };
+      if (window.BMI && BMI.confirm) {
+        BMI.confirm({ danger: true, title: 'Hapus tanda tangan Mandor?', msg: 'Tanda tangan tersimpan akan dihapus dan tidak lagi dipakai otomatis.', detailTitle: nm, okText: 'Hapus TTD' }).then(function (ok) { if (ok) run(); });
+      } else if (confirm('Hapus tanda tangan ' + nm + ' yang tersimpan?')) run();
     });
 
     document.querySelectorAll('#viewRpm .chips button').forEach(function (b) {
@@ -6000,7 +6076,17 @@ function cocokCari(teks, q) {
           rp.sending = false; $('rpBtn').disabled = false; $('rpBtn').textContent = 'Terbitkan BA (buat PDF)';
           if (res.duplicate) {
             $('rpStatus').style.display = 'none';
-            if (confirm('BA dengan data yang sama sudah pernah diterbitkan (ID ' + res.idBa + '). Tetap terbitkan lagi?')) rpSubmit(true);
+            if (window.BMI && BMI.confirm) {
+              BMI.confirm({
+                title: 'BA Pekerjaan serupa sudah ada',
+                msg: 'BA dengan data yang sama sudah pernah diterbitkan. Tetap terbitkan salinan baru?',
+                detailTitle: 'ID sebelumnya: ' + res.idBa,
+                okText: 'Tetap Terbitkan',
+                cancelText: 'Batal'
+              }).then(function (ok) { if (ok) rpSubmit(true); });
+            } else if (confirm('BA dengan data yang sama sudah pernah diterbitkan (ID ' + res.idBa + '). Tetap terbitkan lagi?')) {
+              rpSubmit(true);
+            }
             return;
           }
           rpStatus('success', '<strong>BA Pekerjaan terbit!</strong> ID BA: <strong>' + esc(res.idBa) + '</strong>. ' + esc(res.fotos) +
@@ -6043,18 +6129,38 @@ function cocokCari(teks, q) {
 
     function deleteRpm(b) {
       var id = b.getAttribute('data-id'), nm = b.getAttribute('data-name') || '';
-      if (!confirm('Hapus BA Pekerjaan ' + id + '?\n' + (nm ? nm + '\n\n' : '\n') + 'Baris di spreadsheet akan dihapus dan file PDF dipindahkan ke Trash Drive.')) return;
-      b.disabled = true; b.textContent = '…';
-      GSR
-        .withSuccessHandler(function () {
-          rp.hist = rp.hist.filter(function (h) { return String(h.id) !== String(id); });
-          renderRpmHistory();
-        })
-        .withFailureHandler(function (err) {
-          b.disabled = false; b.innerHTML = '&times;';
-          alert('Gagal menghapus: ' + err.message);
-        })
-        .rpmDelete(id);
+      var run = function () {
+        b.disabled = true; b.textContent = '…';
+        if (window.BMI && BMI.process) {
+          BMI.process.open({ title: 'Menghapus BA Pekerjaan', msg: id + (nm ? ' · ' + nm : ''), steps: ['Menghapus baris di spreadsheet', 'Memindahkan PDF ke Trash Drive'] });
+        }
+        GSR
+          .withSuccessHandler(function () {
+            rp.hist = rp.hist.filter(function (h) { return String(h.id) !== String(id); });
+            renderRpmHistory();
+            if (window.BMI && BMI.process) BMI.process.done('BA Pekerjaan dihapus', id + ' telah dihapus dan PDF dipindah ke Trash Drive.');
+            if (window.BMI && BMI.toast) BMI.toast('BA ' + id + ' berhasil dihapus.', 'ok');
+          })
+          .withFailureHandler(function (err) {
+            b.disabled = false; b.innerHTML = '&times;';
+            if (window.BMI && BMI.process) BMI.process.fail('Gagal menghapus BA', err.message);
+            else alert('Gagal menghapus: ' + err.message);
+          })
+          .rpmDelete(id);
+      };
+      if (window.BMI && BMI.confirm) {
+        BMI.confirm({
+          danger: true,
+          title: 'Hapus BA Pekerjaan?',
+          msg: 'Baris di spreadsheet akan dihapus dan file PDF dipindahkan ke Trash Google Drive (aman 30 hari).',
+          detailTitle: id,
+          detail: nm,
+          okText: 'Hapus BA',
+          cancelText: 'Batal'
+        }).then(function (ok) { if (ok) run(); });
+      } else if (confirm('Hapus BA Pekerjaan ' + id + '?\n' + (nm ? nm + '\n\n' : '\n') + 'Baris di spreadsheet akan dihapus dan file PDF dipindahkan ke Trash Drive.')) {
+        run();
+      }
     }
 
     function loadRpmHistory() {
