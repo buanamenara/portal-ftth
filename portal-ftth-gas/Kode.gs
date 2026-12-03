@@ -6533,8 +6533,7 @@ function atpPage1_(d) {
     '<p style="margin-bottom:2mm">Seluruh site yang termasuk dalam pengajuan ini dicantumkan pada tabel berikut. Format dan informasi per site mengikuti data pengajuan yang selama ini digunakan.</p>' +
     '<table class="sites"><thead><tr><th style="width:7%">No.</th><th style="width:17%">Kota</th><th style="width:34%">Cluster / SF / MF</th><th style="width:24%">Hari / Tanggal Survey</th><th style="width:18%">Dana ATP</th></tr></thead><tbody>' +
     rowsHtml + '</tbody></table>' +
-    '<div class="totline">Total Dana ATP yang Diajukan: Rp ' + atpRp_(d.total) + ',-' +
-      (d.b1 && d.b2 ? ' <span style="font-weight:normal;font-size:9.5pt">(Waspang/ATP/Redline: Rp ' + atpRp_(d.b1) + ',- + Entertain: Rp ' + atpRp_(d.b2) + ',-)</span>' : '') + '</div>' +
+    '<div class="totline">Total Dana ATP yang Diajukan: Rp ' + atpRp_(d.total) + ',-</div>' +
     '<p>Dana tersebut akan digunakan sebaik mungkin dan sebagaimana mestinya. Setelah kegiatan ATP selesai, pengaju wajib menyampaikan evidence berupa nota/kwitansi serta lampiran foto/dokumentasi menggunakan time stamp kepada ADMIN. Sisa dana yang tidak terpakai dikembalikan ke rekening PT. Buana Menara Indonesia. Penggunaan dana akan dipertanggungjawabkan sesuai ketentuan yang berlaku.</p>' +
     '<p>Demikian pengajuan ini dibuat untuk dapat diproses dan disetujui. Terima kasih.</p>' +
     atpTtd_(d, 'Diajukan Oleh,', 'Disetujui Oleh,') + '</div>';
@@ -6546,9 +6545,6 @@ function atpPage2_(d) {
   var daftarTeks = d.multi
     ? 'Dapat merujuk tabel daftar site pada halaman 1'
     : d.sites[0].cluster;
-  var rinci = [];
-  if (d.b1) rinci.push('- Rp ' + atpRp_(d.b1) + ',- (Waspang, ATP, Redline)');
-  if (d.b2) rinci.push('- Rp ' + atpRp_(d.b2) + ',- (Entertain)');
   return '<div class="pg">' + atpKop_() +
     '<div class="box">FORM_ ' + atpEsc_(d.idAtp) + '</div>' +
     '<h1>PERSETUJUAN BIAYA ENTERTAIN</h1>' +
@@ -6558,7 +6554,6 @@ function atpPage2_(d) {
     '<tr><td class="lb">Tanggal Entertain</td><td>: ' + atpEsc_(d.rentangAtp) + '</td></tr>' +
     '<tr><td class="lb">Entertain</td><td>: ' + atpEsc_(entTeks) + '</td></tr>' +
     '<tr><td class="lb">Daftar Site</td><td>: ' + atpEsc_(daftarTeks) + '</td></tr>' +
-    '<tr><td class="lb">Rincian Budget</td><td>: ' + rinci.map(atpEsc_).join('<br>&nbsp;&nbsp;') + '</td></tr>' +
     '<tr><td class="lb">Total Budget Entertain</td><td>: <b>Rp ' + atpRp_(d.total) + ',-</b></td></tr>' +
     '</table>' +
     atpTtd_(d, 'Diajukan Oleh,', 'Disetujui Oleh,') +
@@ -6663,9 +6658,7 @@ function atpDocHalaman1_(body, d, idAtp) {
     siteRows.push([String(s.no), s.kota, s.cluster, atpHariTgl_(s.atp), 'Rp ' + atpRp_(s.total) + ',-']);
   });
   atpTabel_(body, siteRows, [32, 82, 173, 120, 88], 'Calibri', false, 0.75, { size: 9, headerRow: true, centerCols: [0], rightCols: [4] });
-  var totLine = 'Total Dana ATP yang Diajukan: Rp ' + atpRp_(d.total) + ',-' +
-    (d.b1 && d.b2 ? ' (Waspang/ATP/Redline: Rp ' + atpRp_(d.b1) + ',- + Entertain: Rp ' + atpRp_(d.b2) + ',-)' : '');
-  atpTxt_(body, totLine, { bold: true, size: 10, before: 4, after: 6 });
+  atpTxt_(body, 'Total Dana ATP yang Diajukan: Rp ' + atpRp_(d.total) + ',-', { bold: true, size: 10, before: 4, after: 6 });
   atpTxt_(body, 'Dana tersebut akan digunakan sebaik mungkin dan sebagaimana mestinya. Setelah kegiatan ATP selesai, pengaju wajib menyampaikan evidence berupa nota/kwitansi serta lampiran foto/dokumentasi menggunakan time stamp kepada ADMIN. Sisa dana yang tidak terpakai dikembalikan ke rekening PT. Buana Menara Indonesia. Penggunaan dana akan dipertanggungjawabkan sesuai ketentuan yang berlaku.', { align: DocumentApp.HorizontalAlignment.JUSTIFY, size: 9.5, after: 5 });
   atpTxt_(body, 'Demikian pengajuan ini dibuat untuk dapat diproses dan disetujui. Terima kasih.', { size: 9.5, after: 6 });
   atpTtdDoc_(body, d, 'Calibri', 'Diajukan Oleh,', 'Disetujui Oleh,');
@@ -6682,16 +6675,12 @@ function atpDocHalaman2_(body, d, idAtp) {
   var daftarTeks = d.multi
     ? 'Dapat merujuk tabel daftar site pada halaman 1'
     : d.sites[0].cluster;
-  var rinci = [];
-  if (d.b1) rinci.push('- Rp ' + atpRp_(d.b1) + ',- (Waspang, ATP, Redline)');
-  if (d.b2) rinci.push('- Rp ' + atpRp_(d.b2) + ',- (Entertain)');
   atpTabel_(body, [
     ['Nama', ': ' + d.rpm],
     ['Region', ': ' + regDisp],
     ['Tanggal Entertain', ': ' + d.rentangAtp],
     ['Entertain', ': ' + entTeks],
     ['Daftar Site', ': ' + daftarTeks],
-    ['Rincian Budget', ': ' + rinci.join('\n  ')],
     ['Total Budget Entertain', ': Rp ' + atpRp_(d.total) + ',-']
   ], [150, 345], TNR, true, 0.75, { size: 10, boldLastCell: true });
   atpTtdDoc_(body, d, TNR, 'Diajukan Oleh,', 'Disetujui Oleh,');
