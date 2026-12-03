@@ -1792,14 +1792,25 @@ function rpmSettings_() {
   return { pemberi: baClean_(v[0][0]) || RPM_DEF.pemberi, rpm: baClean_(v[1][0]) || RPM_DEF.rpm, pm: baClean_(v[2][0]) || RPM_DEF.pm, mandors: mandors };
 }
 
+function rpmSignDataUri_(fileId) {
+  if (!fileId) return '';
+  try {
+    var blob = DriveApp.getFileById(fileId).getBlob();
+    var mime = blob.getContentType() || 'image/png';
+    return 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes());
+  } catch (e) { return ''; }
+}
+
 function rpmInit_() {
   var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+  var signId = PropertiesService.getScriptProperties().getProperty('RPM_SIGN_ID');
   return {
     settings: rpmSettings_(),
     sites: baReadDbSites_(),
     sows: VALID_SOW,
     today: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'),
-    hasSign: !!PropertiesService.getScriptProperties().getProperty('RPM_SIGN_ID'),
+    hasSign: !!signId,
+    signRpmUrl: rpmSignDataUri_(signId),
     mandorSigns: rpmMandorSignNames_()   // nama mandor yang tanda tangannya sudah tersimpan
   };
 }
@@ -2103,6 +2114,11 @@ function rpmMandorSigns_() {
 function rpmMandorSignNames_() {
   var m = rpmMandorSigns_();
   return Object.keys(m).map(function (k) { return m[k].name || k; });
+}
+
+function rpmGetMandorSign_(mandor) {
+  var ms = rpmMandorSigns_()[rpmMandorKey_(mandor)];
+  return { url: (ms && ms.id) ? rpmSignDataUri_(ms.id) : '' };
 }
 
 function rpmSaveMandorSign_(mandor, b64, mime) {
@@ -6364,6 +6380,10 @@ function rpmSaveMandorSign(code, mandor, b64, mime) {
   logHistory_('Portal', logUser_(code), logRole_(code), 'Simpan Tanda Tangan Mandor', String(mandor || ''));
   return res;
 }
+function rpmGetMandorSign(code, mandor) {
+  requireRpm_(code);
+  return rpmGetMandorSign_(mandor);
+}
 // ---------- FORM ATP (menu RPM) ----------
 // Satu PDF berisi 2 halaman: Pengajuan Dana ATP + Persetujuan Biaya Entertain.
 var ATP_SHEET_NAME = 'FORM ATP';
@@ -9400,7 +9420,7 @@ var RPC_ALLOWLIST_ = {
   saveBa: saveBa, getBaHistory: getBaHistory, downloadBaPdf: downloadBaPdf,
   saveMasuk: saveMasuk, getBaDesignators: getBaDesignators,
   rpmInit: rpmInit, rpmCreate: rpmCreate, rpmHistory: rpmHistory, rpmDownload: rpmDownload,
-  rpmSaveSign: rpmSaveSign, rpmSaveMandorSign: rpmSaveMandorSign,
+  rpmSaveSign: rpmSaveSign, rpmSaveMandorSign: rpmSaveMandorSign, rpmGetMandorSign: rpmGetMandorSign,
   atpPreview: atpPreview, atpCreate: atpCreate,
   getBaGudangInit: getBaGudangInit, createBaGudang: createBaGudang, getBaGudangHistory: getBaGudangHistory,
   kirimSaran: kirimSaran, getLogHistory: getLogHistory,

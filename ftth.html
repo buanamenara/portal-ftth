@@ -5702,7 +5702,7 @@ function cocokCari(teks, q) {
 
     // ================= BA Pekerjaan - RPM (khusus kode RPM) =================
     var RPM_ABBR = { Cluster: 'CL', Subfeeder: 'SF', Uplink: 'UL', Hubfeeder: 'HF', Mainfeeder: 'MF', FWA: 'FWA' };
-    var rp = { inited: false, sites: [], photos: [], signM: null, signRpmPending: null, mandorSigns: [], hist: [], sending: false, judulAuto: true };
+    var rp = { inited: false, sites: [], photos: [], signM: null, signRpmPending: null, signRpmUrl: '', mandorSigns: [], mandorSignUrls: {}, mandorSignFetching: {}, hist: [], sending: false, judulAuto: true };
 
     function rpStatus(cls, html) {
       var el = $('rpStatus');
@@ -5750,7 +5750,9 @@ function cocokCari(teks, q) {
           if (!$('rpRpm').value) $('rpRpm').value = st.rpm || '';
           if (!$('rpPm').value) $('rpPm').value = st.pm || '';
           if (!$('rpTanggal').value) $('rpTanggal').value = localYmd_();
+          $('rpSignInfo').className = res.hasSign ? 'hint ok' : 'hint';
           $('rpSignInfo').textContent = res.hasSign ? 'Tanda tangan RPM sudah tersimpan dan dipakai otomatis. Unggah gambar baru untuk menggantinya.' : 'Belum ada tanda tangan RPM tersimpan (kolom tanda tangan di PDF dibiarkan kosong).';
+          if (res.signRpmUrl) { rp.signRpmUrl = res.signRpmUrl; $('rpSignRpmPrev').src = res.signRpmUrl; $('rpSignRpmPrev').style.display = 'block'; }
           rp.mandorSigns = res.mandorSigns || [];
           rpMandorInfo();
           rpRefreshJudul();
@@ -5860,16 +5862,24 @@ function cocokCari(teks, q) {
 
     $('rpSignRpmSave').addEventListener('click', function () {
       if (!rp.signRpmPending) { alert('Pilih gambar tanda tangan RPM dulu.'); return; }
-      var b = this; b.disabled = true;
+      var b = this, sig = rp.signRpmPending, orig = b.textContent;
+      b.disabled = true; b.textContent = 'Menyimpan...';
       GSR
-        .withSuccessHandler(function () { b.disabled = false; $('rpSignInfo').textContent = 'Tanda tangan RPM tersimpan dan akan dipakai otomatis.'; rp.signRpmPending = null; })
-        .withFailureHandler(function (err) { b.disabled = false; alert('Gagal menyimpan: ' + err.message); })
-        .rpmSaveSign(rp.signRpmPending.b64, rp.signRpmPending.mime);
+        .withSuccessHandler(function () {
+          b.disabled = false; b.textContent = 'Tersimpan ✓';
+          setTimeout(function () { b.textContent = orig; }, 1600);
+          rp.signRpmUrl = sig.url; rp.signRpmPending = null; $('rpSignRpmFile').value = '';
+          $('rpSignRpmPrev').src = sig.url; $('rpSignRpmPrev').style.display = 'block';
+          $('rpSignInfo').className = 'hint ok';
+          $('rpSignInfo').textContent = 'Tanda tangan RPM tersimpan dan akan dipakai otomatis.';
+        })
+        .withFailureHandler(function (err) { b.disabled = false; b.textContent = orig; alert('Gagal menyimpan: ' + err.message); })
+        .rpmSaveSign(sig.b64, sig.mime);
     });
     $('rpSignRpmDel').addEventListener('click', function () {
       if (!confirm('Hapus tanda tangan RPM yang tersimpan?')) return;
       GSR
-        .withSuccessHandler(function () { $('rpSignInfo').textContent = 'Tanda tangan RPM dihapus.'; $('rpSignRpmPrev').style.display = 'none'; rp.signRpmPending = null; })
+        .withSuccessHandler(function () { $('rpSignInfo').className = 'hint'; $('rpSignInfo').textContent = 'Tanda tangan RPM dihapus.'; $('rpSignRpmPrev').style.display = 'none'; rp.signRpmUrl = ''; rp.signRpmPending = null; $('rpSignRpmFile').value = ''; })
         .withFailureHandler(function (err) { alert('Gagal menghapus: ' + err.message); })
         .rpmSaveSign('', '');
     });
@@ -5877,11 +5887,31 @@ function cocokCari(teks, q) {
     // Tanda tangan Mandor tersimpan per nama Mandor (dipakai otomatis di setiap BA untuk Mandor itu)
     function rpNorm(s) { return String(s || '').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
     function rpMandorHasSign() { var k = rpNorm($('rpMandor').value); return !!k && rp.mandorSigns.some(function (n) { return rpNorm(n) === k; }); }
+    function rpSyncMandorPrev() {
+      if (rp.signM) return;   // ada unggahan sementara yang sedang dipilih
+      var nm = $('rpMandor').value.trim(), k = rpNorm(nm), prev = $('rpSignMPrev');
+      if (!k || !rpMandorHasSign()) { prev.style.display = 'none'; prev.removeAttribute('src'); return; }
+      if (rp.mandorSignUrls[k]) { prev.src = rp.mandorSignUrls[k]; prev.style.display = 'block'; return; }
+      if (rp.mandorSignFetching[k]) return;
+      rp.mandorSignFetching[k] = true;
+      GSR
+        .withSuccessHandler(function (r) {
+          delete rp.mandorSignFetching[k];
+          if (r && r.url) {
+            rp.mandorSignUrls[k] = r.url;
+            if (!rp.signM && rpNorm($('rpMandor').value) === k) { prev.src = r.url; prev.style.display = 'block'; }
+          }
+        })
+        .withFailureHandler(function () { delete rp.mandorSignFetching[k]; })
+        .rpmGetMandorSign(nm);
+    }
     function rpMandorInfo() {
-      var nm = $('rpMandor').value.trim(), el = $('rpSignMInfo');
+      var nm = $('rpMandor').value.trim(), el = $('rpSignMInfo'), has = rpMandorHasSign();
+      el.className = has ? 'hint ok' : 'hint';
       if (!nm) el.textContent = 'Isi nama Mandor di atas dulu. Tanda tangan disimpan per nama Mandor.';
-      else if (rpMandorHasSign()) el.textContent = 'Tanda tangan ' + nm + ' sudah tersimpan dan dipakai otomatis di BA ini. Unggah gambar lain untuk khusus BA ini, atau klik Simpan untuk menggantinya.';
+      else if (has) el.textContent = 'Tanda tangan ' + nm + ' sudah tersimpan dan dipakai otomatis di BA ini. Unggah gambar lain untuk khusus BA ini, atau klik Simpan untuk menggantinya.';
       else el.textContent = 'Belum ada tanda tangan tersimpan untuk ' + nm + '. Unggah gambar lalu klik Simpan agar dipakai otomatis di setiap BA ' + nm + ', atau biarkan tanpa Simpan agar hanya dipakai di BA ini.';
+      rpSyncMandorPrev();
     }
     $('rpMandor').addEventListener('input', rpMandorInfo);
     $('rpMandor').addEventListener('change', rpMandorInfo);
@@ -5889,18 +5919,22 @@ function cocokCari(teks, q) {
       var nm = $('rpMandor').value.trim();
       if (!nm) { alert('Isi nama Mandor dulu.'); return; }
       if (!rp.signM) { alert('Pilih gambar tanda tangan Mandor dulu.'); return; }
-      var b = this, sig = rp.signM;
-      b.disabled = true;
+      var b = this, sig = rp.signM, orig = b.textContent;
+      b.disabled = true; b.textContent = 'Menyimpan...';
       GSR
         .withSuccessHandler(function () {
-          b.disabled = false;
+          b.disabled = false; b.textContent = 'Tersimpan ✓';
+          setTimeout(function () { b.textContent = orig; }, 1600);
           var k = rpNorm(nm);
           rp.mandorSigns = rp.mandorSigns.filter(function (n) { return rpNorm(n) !== k; }).concat([nm]);
+          rp.mandorSignUrls[k] = sig.url;
           rp.signM = null; $('rpSignMFile').value = '';
+          $('rpSignMPrev').src = sig.url; $('rpSignMPrev').style.display = 'block';
           rpMandorInfo();
+          $('rpSignMInfo').className = 'hint ok';
           $('rpSignMInfo').textContent = 'Tanda tangan ' + nm + ' tersimpan dan akan dipakai otomatis.';
         })
-        .withFailureHandler(function (err) { b.disabled = false; alert('Gagal menyimpan: ' + err.message); })
+        .withFailureHandler(function (err) { b.disabled = false; b.textContent = orig; alert('Gagal menyimpan: ' + err.message); })
         .rpmSaveMandorSign(nm, sig.b64, sig.mime);
     });
     $('rpSignMDel').addEventListener('click', function () {
@@ -5915,8 +5949,10 @@ function cocokCari(teks, q) {
           b.disabled = false;
           var k = rpNorm(nm);
           rp.mandorSigns = rp.mandorSigns.filter(function (n) { return rpNorm(n) !== k; });
+          delete rp.mandorSignUrls[k];
           rp.signM = null; $('rpSignMFile').value = ''; $('rpSignMPrev').style.display = 'none';
           rpMandorInfo();
+          $('rpSignMInfo').className = 'hint';
           $('rpSignMInfo').textContent = 'Tanda tangan ' + nm + ' dihapus.';
         })
         .withFailureHandler(function (err) { b.disabled = false; alert('Gagal menghapus: ' + err.message); })
@@ -5968,7 +6004,8 @@ function cocokCari(teks, q) {
             'PDF tersimpan di Drive dan tercatat di spreadsheet RPM.<div style="margin-top:8px"><button type="button" class="small dl" id="rpDlNew" data-id="' + esc(res.idBa) + '">Unduh PDF</button></div>');
           $('rpDlNew').addEventListener('click', function () { downloadRpm(this); });
           rp.photos = []; rpRenderThumbs();
-          rp.signM = null; $('rpSignMPrev').style.display = 'none'; $('rpSignMFile').value = '';
+          rp.signM = null; $('rpSignMFile').value = '';
+          rpMandorInfo();
           loadRpmHistory();
         })
         .withFailureHandler(function (err) {
