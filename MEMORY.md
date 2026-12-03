@@ -9,7 +9,7 @@ di commit yang sama dengan perubahannya. Repo ini publik: tanpa rahasia, nomor H
 | Project | Versi live | Waktu (WITA) | Commit | Keterangan |
 |---|---|---|---|---|
 | waspang | @170 | 2026-12-03 16:07 | 27c520c | feat(waspang,wa-gateway): add reply !hapuspesan to revoke WA msg and delete photo report f |
-| ftth | @278 | 2026-12-03 16:34 | 5725ca4 | fix(ftth): remove budget breakdown & Rincian Budget row from FORM ATP PDF/preview |
+| ftth | @279 | 2026-12-03 16:54 | 7449231 | fix(ftth): keep saved Mandor & RPM signature previews visible after publish/reload |
 | gateway | @26 | 2026-11-18 10:05 | 9156bdc | Merge pull request #126 from buanamenara/gateway-login-segar |
 <!-- LIVE:END -->
 
@@ -255,6 +255,7 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 
 ## Riwayat deploy *(otomatis, terbaru di atas)*
 <!-- LOG:START -->
+- 2026-12-03 16:54 · **ftth @279** · 7449231 · fix(ftth): keep saved Mandor & RPM signature previews visible after publish/reload · GitHub Actions
 - 2026-12-03 16:34 · **ftth @278** · 5725ca4 · fix(ftth): remove budget breakdown & Rincian Budget row from FORM ATP PDF/preview · GitHub Actions
 - 2026-12-03 16:24 · **ftth @277** · e60e627 · fix(ftth): make FORM ATP preview sticky and full viewport height · GitHub Actions
 - 2026-12-03 16:07 · **waspang @170** · 27c520c · feat(waspang,wa-gateway): add reply !hapuspesan to revoke WA msg and delete photo report f · GitHub Actions
