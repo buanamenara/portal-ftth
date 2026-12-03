@@ -1082,7 +1082,7 @@
   .atp-prev .atp-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 280px; color: #9a958a; font-size: 14px; text-align: center; border: 1.5px dashed #E6DECD; border-radius: 16px; padding: 20px; }
   .atp-prev .atp-empty b { color: #3b3a35; font-size: 16px; }
   .atp-prev:not(:has(#atpFrame[style*="display: none"])):not(:has(#atpFrame[style*="display:none"])) .atp-empty { display: none; }
-  .atp-prev #atpFrame { border: 0 !important; border-radius: 14px; margin-top: 0 !important; background: #fff; min-height: 560px; }
+  .atp-prev #atpFrame { border: 0 !important; border-radius: 14px; margin-top: 0 !important; background: #fff; width: 100%; height: 75vh; min-height: 560px; }
   #atpPreview, #atpSave { border: 1.5px solid #DCC796 !important; background: #fff !important; color: var(--gold-dark) !important; border-radius: 999px !important; padding: 11px 20px !important; font-weight: 650 !important; }
   .split-hide-ba:has(> #rpCardBa[style*="display: none"]), .split-hide-ba:has(> #rpCardBa[style*="display:none"]),
   .split-hide-atp:has(> #rpCardAtp[style*="display: none"]), .split-hide-atp:has(> #rpCardAtp[style*="display:none"]) { display: none !important; }
@@ -1132,10 +1132,12 @@
     .rp-split > .rp-hist-card { grid-column: 1 / -1; }
     .rp-split > #rpCardBa > .rp-actions { margin-top: auto; padding-top: 16px; display: flex; flex-direction: column; align-items: flex-end; }
     #rpThumbs .th { width: 64px; height: 64px; border-radius: 12px; }
-    .atp-split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); gap: 18px; align-items: stretch; }
+    .atp-split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); gap: 18px; align-items: start; }
     .atp-split > .card { margin: 0 !important; min-width: 0; }
-    .atp-prev.card { background: #F3ECDD; border-color: #ECE4D3; display: flex; flex-direction: column; }
+    .atp-prev.card { background: #F3ECDD; border-color: #ECE4D3; display: flex; flex-direction: column; position: sticky; top: 90px; height: calc(100vh - 110px); min-height: 520px; }
+    body.bmi-shell .atp-prev.card { top: 76px; height: calc(100vh - 94px); }
     .atp-prev .atp-empty { flex: 1; }
+    .atp-prev #atpFrame { flex: 1; height: 100% !important; min-height: 0; }
     .adm-split { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(340px, 1fr); gap: 18px; align-items: start; }
     .adm-split > .card, .adm-split > .adm-col > .card { margin: 0 !important; min-width: 0; }
     .adm-col { display: flex; flex-direction: column; gap: 18px; position: sticky; top: 90px; }
@@ -2752,7 +2754,7 @@ function cocokCari(teks, q) {
     </div>
     <div id="atpWarn" class="hint"></div>
     <div id="atpStatus" class="hint"></div>
-    <iframe id="atpFrame" style="display:none;width:100%;height:560px;border:1px solid #ccc;margin-top:12px"></iframe>
+    <iframe id="atpFrame" style="display:none;width:100%;border:1px solid #ccc;margin-top:12px"></iframe>
   </div>
   <div class="card wide" id="rpCardBa">
       <h2>BA Pekerjaan</h2>
