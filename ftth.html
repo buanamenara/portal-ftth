@@ -1079,6 +1079,10 @@
   .rp-card-head h2, .adm-head h2 { margin: 0; }
   .rp-card-head .opt { font-size: 12px; }
   .rp-sign-card details > summary { display: none; }
+  .rp-act { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .rp-del { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; min-width: 30px; padding: 0 !important; margin: 0 !important; border-radius: 50% !important; border: 1.5px solid #e6c6c6 !important; background: #fff !important; color: #b42318 !important; font-size: 16px; line-height: 1; font-weight: 700; cursor: pointer; }
+  .rp-del:hover { background: #fef2f2 !important; border-color: #d92d20 !important; }
+  .rp-del:disabled { opacity: .5; cursor: wait; }
   .atp-prev .atp-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 280px; color: #9a958a; font-size: 14px; text-align: center; border: 1.5px dashed #E6DECD; border-radius: 16px; padding: 20px; }
   .atp-prev .atp-empty b { color: #3b3a35; font-size: 16px; }
   .atp-prev:not(:has(#atpFrame[style*="display: none"])):not(:has(#atpFrame[style*="display:none"])) .atp-empty { display: none; }
@@ -6030,9 +6034,27 @@ function cocokCari(teks, q) {
       tb.innerHTML = rows.map(function (h) {
         return '<tr><td>' + esc(h.id) + '</td><td>' + esc(h.tanggal) + '</td><td class="site">' + esc(h.name) + '</td><td>' + esc(h.sow) +
           '</td><td>' + esc(h.jenis) + '</td><td>' + esc(h.progres) + '%</td><td>' + esc(h.mandor) + '</td>' +
-          '<td><button type="button" class="small dl" data-id="' + esc(h.id) + '">Unduh PDF</button></td></tr>';
+          '<td><div class="rp-act"><button type="button" class="small dl" data-id="' + esc(h.id) + '">Unduh PDF</button>' +
+          '<button type="button" class="rp-del" data-id="' + esc(h.id) + '" data-name="' + esc(h.name) + '" title="Hapus BA ini" aria-label="Hapus BA">&times;</button></div></td></tr>';
       }).join('');
       tb.querySelectorAll('.dl').forEach(function (b) { b.addEventListener('click', function () { downloadRpm(b); }); });
+      tb.querySelectorAll('.rp-del').forEach(function (b) { b.addEventListener('click', function () { deleteRpm(b); }); });
+    }
+
+    function deleteRpm(b) {
+      var id = b.getAttribute('data-id'), nm = b.getAttribute('data-name') || '';
+      if (!confirm('Hapus BA Pekerjaan ' + id + '?\n' + (nm ? nm + '\n\n' : '\n') + 'Baris di spreadsheet akan dihapus dan file PDF dipindahkan ke Trash Drive.')) return;
+      b.disabled = true; b.textContent = '…';
+      GSR
+        .withSuccessHandler(function () {
+          rp.hist = rp.hist.filter(function (h) { return String(h.id) !== String(id); });
+          renderRpmHistory();
+        })
+        .withFailureHandler(function (err) {
+          b.disabled = false; b.innerHTML = '&times;';
+          alert('Gagal menghapus: ' + err.message);
+        })
+        .rpmDelete(id);
     }
 
     function loadRpmHistory() {

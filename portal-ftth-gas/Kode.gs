@@ -2084,6 +2084,34 @@ function rpmDownload_(idBa) {
   throw new Error('BA dengan ID ' + idBa + ' tidak ditemukan.');
 }
 
+function rpmDelete_(idBa) {
+  idBa = String(idBa || '').trim();
+  if (!idBa) throw new Error('ID BA kosong.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = rpmSheet_(RPM_SH_BA);
+    if (sh.getLastRow() < 5) throw new Error('Belum ada BA Pekerjaan.');
+    var vals = sh.getRange(5, 1, sh.getLastRow() - 4, RPM_HEAD.length).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      if (String(vals[i][0] || '').trim() === idBa) {
+        var fileId = String(vals[i][RPM_C.FILEID - 1] || '').trim();
+        var siteName = String(vals[i][RPM_C.NAME - 1] || '').trim();
+        var trashed = false;
+        if (fileId) {
+          try { DriveApp.getFileById(fileId).setTrashed(true); trashed = true; } catch (e) { /* file mungkin sudah dihapus */ }
+        }
+        sh.deleteRow(i + 5);
+        SpreadsheetApp.flush();
+        return { ok: true, idBa: idBa, site: siteName, trashed: trashed };
+      }
+    }
+    throw new Error('BA dengan ID ' + idBa + ' tidak ditemukan.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 // Tanda tangan RPM (sekali unggah, dipakai otomatis di setiap PDF). b64 kosong = hapus.
 function rpmSaveSign_(b64, mime) {
   var props = PropertiesService.getScriptProperties();
@@ -6368,6 +6396,12 @@ function rpmDownload(code, idBa) {
   logHistory_('Portal', logUser_(code), logRole_(code), 'Unduh PDF BA Pekerjaan RPM', String(idBa || ''));
   return res;
 }
+function rpmDelete(code, idBa) {
+  requireRpm_(code);
+  var res = rpmDelete_(idBa);
+  logHistory_('Portal', logUser_(code), logRole_(code), 'Hapus BA Pekerjaan RPM', String(idBa || '') + (res.site ? ' - ' + res.site : ''));
+  return res;
+}
 function rpmSaveSign(code, b64, mime) {
   requireRpm_(code);
   var res = rpmSaveSign_(b64, mime);
@@ -9419,7 +9453,7 @@ var RPC_ALLOWLIST_ = {
   getBaSiteNames: getBaSiteNames, extractBa: extractBa, extractBaText: extractBaText,
   saveBa: saveBa, getBaHistory: getBaHistory, downloadBaPdf: downloadBaPdf,
   saveMasuk: saveMasuk, getBaDesignators: getBaDesignators,
-  rpmInit: rpmInit, rpmCreate: rpmCreate, rpmHistory: rpmHistory, rpmDownload: rpmDownload,
+  rpmInit: rpmInit, rpmCreate: rpmCreate, rpmHistory: rpmHistory, rpmDownload: rpmDownload, rpmDelete: rpmDelete,
   rpmSaveSign: rpmSaveSign, rpmSaveMandorSign: rpmSaveMandorSign, rpmGetMandorSign: rpmGetMandorSign,
   atpPreview: atpPreview, atpCreate: atpCreate,
   getBaGudangInit: getBaGudangInit, createBaGudang: createBaGudang, getBaGudangHistory: getBaGudangHistory,
