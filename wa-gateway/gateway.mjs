@@ -138,7 +138,7 @@ async function connect() {
     setTimeout(connect, 5000);
     return;
   }
-  sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: Browsers.windows('Portal Waspang') });
+  sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: Browsers.windows('Portal Waspang'), keepAliveIntervalMs: 25000 });
   sock.ev.on('creds.update', saveCreds);
   sock.ev.on('messages.upsert', ({ messages, type }) => {
     if (type !== 'notify') return;
@@ -165,6 +165,8 @@ async function connect() {
       log('Tersambung ke WhatsApp sebagai', sock.user && sock.user.id);
       panel.wa('open', { me: sock.user && String(sock.user.id).split(':')[0].split('@')[0] });
       panel.event('ok', 'WhatsApp tersambung');
+      // Langsung cek status primary/antrean begitu tersambung (agar backup tidak menunggu 1 siklus penuh 60 detik di standby).
+      setTimeout(() => { poll().catch(() => {}); }, 1500);
     }
     if (u.connection === 'close') {
       ready = false;
@@ -356,7 +358,10 @@ async function onMessage(m) {
   // Pesan lama yang ikut terunduh saat menyambung ulang tidak dijawab.
   if (Date.now() / 1000 - Number(m.messageTimestamp || 0) > 120) return;
   if (msg.pollUpdateMessage) return onVote(m, msg.pollUpdateMessage);
-  if (!isActiveRole) return;   // mode backup standby: tetap merekam cache, tidak membalas perintah
+  if (!isActiveRole) {
+    if (!isGroup || /^[!\/]/.test(rawText)) log('Pesan dilewati (masih mode standby, menunggu server utama offline):', rawText.slice(0, 40));
+    return;   // mode backup standby: tetap merekam cache, tidak membalas perintah
+  }
   let text = String(msg.conversation || (msg.extendedTextMessage && msg.extendedTextMessage.text) || (doc && doc.caption) || '').trim();
   const sender = isGroup ? k.participant || '' : chat;
   // Excel stok WH: file .xlsx dengan caption "!stokwh". File .xlsx berikutnya dari pengirim yang sama dalam 3 menit
