@@ -7,9 +7,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import dns from 'node:dns';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
+// Utamakan IPv4 untuk mencegah fetch failed / WA putus 408 pada jaringan seluler/Termux dengan IPv6 bermasalah.
+try { dns.setDefaultResultOrder('ipv4first'); } catch (e) {}
 import makeWASocket, { useMultiFileAuthState, fetchLatestBaileysVersion, DisconnectReason, Browsers, downloadMediaMessage, decryptPollVote, jidNormalizedUser } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
