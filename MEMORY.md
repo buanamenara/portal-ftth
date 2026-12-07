@@ -9,7 +9,7 @@ di commit yang sama dengan perubahannya. Repo ini publik: tanpa rahasia, nomor H
 | Project | Versi live | Waktu (WITA) | Commit | Keterangan |
 |---|---|---|---|---|
 | waspang | @172 | 2026-12-07 16:00 | 4099ddb | fix(all): resolve P1-P3 bugs from /boost audit across Waspang, FTTH & WA Gateway |
-| ftth | @281 | 2026-12-03 17:05 | b61461f | feat(ftth): add animated BMI.confirm modal & progress popup for BA delete and RPM actions |
+| ftth | @282 | 2026-12-07 16:01 | 4099ddb | fix(all): resolve P1-P3 bugs from /boost audit across Waspang, FTTH & WA Gateway |
 | gateway | @26 | 2026-11-18 10:05 | 9156bdc | Merge pull request #126 from buanamenara/gateway-login-segar |
 <!-- LIVE:END -->
 
@@ -255,6 +255,7 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 
 ## Riwayat deploy *(otomatis, terbaru di atas)*
 <!-- LOG:START -->
+- 2026-12-07 16:01 · **ftth @282** · 4099ddb · fix(all): resolve P1-P3 bugs from /boost audit across Waspang, FTTH & WA Gateway · GitHub Actions
 - 2026-12-07 16:00 · **waspang @172** · 4099ddb · fix(all): resolve P1-P3 bugs from /boost audit across Waspang, FTTH & WA Gateway · GitHub Actions
 - 2026-12-07 15:08 · **waspang @171** · 051977a · feat(waspang): add FAT-style Line A-D (A01, B01...) subfolders & filenames for Pole view · GitHub Actions
 - 2026-12-03 17:05 · **ftth @281** · b61461f · feat(ftth): add animated BMI.confirm modal & progress popup for BA delete and RPM actions · GitHub Actions
@@ -334,5 +335,4 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 - 2026-11-13 16:54 · **waspang @118** · 75e50ba · Teks status "✅ Tidak ada error hari ini" · clasp laptop
 - 2026-11-13 · **waspang @117** · - · Ikon bot ✦ · clasp laptop
 - 2026-11-13 · **waspang @116** · - · Rekap per kota & SOW, rekap hari terakhir · clasp laptop
-- 2026-11-13 · **waspang @115** · - · Format bot tahap 3 (PR #93) · clasp laptop
 <!-- LOG:END -->
