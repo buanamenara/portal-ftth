@@ -348,7 +348,14 @@ function createSiteFoldersInDrive_(payload) {
     });
   });
 
-  getOrCreateFolder_(siteFolder, 'Pole view');
+  var poleViewFolder = getOrCreateFolder_(siteFolder, 'Pole view');
+  ['A', 'B', 'C', 'D'].forEach(function (lineLetter) {
+    var count = parseInt(fatCounts[lineLetter], 10) || 0;
+    for (var n = 1; n <= count; n++) {
+      var fatId = lineLetter + (n < 10 ? '0' + n : String(n));
+      getOrCreateFolder_(poleViewFolder, fatId);
+    }
+  });
   getOrCreateFolder_(siteFolder, 'Implementasi');
   getOrCreateFolder_(siteFolder, 'Opname Lapangan');
 
@@ -5502,6 +5509,7 @@ function logWaspangPhotoToSheet_(payload, folderUrl, saved, waOk) {
     var now = new Date(), tz = wsTz_();
     var cat = payload.mainCategory || '';
     var sub = cat === 'Elektrik' ? [payload.elektrikType, payload.fatId]
+      : cat === 'Pole view' ? [payload.fatId || payload.progressText]
       : cat === 'Line' ? [payload.lineName] : [payload.progressText];
     var rows = saved.map(function (f) {
       return rowByHeader_(h, {

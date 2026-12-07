@@ -2483,7 +2483,7 @@
               <label for="photoMainCategory">Kategori Folder Penyimpanan Drive *</label>
               <select id="photoMainCategory" required onchange="handlePhotoCategoryChange()">
                 <option value="Elektrik">📁 Elektrik (FAT Line A, B, C, D)</option>
-                <option value="Pole view">📁 Pole view (Foto Urut 1, 2, 3...)</option>
+                <option value="Pole view">📁 Pole view (FAT Line A, B, C, D)</option>
                 <option value="Implementasi">📁 Implementasi</option>
                 <option value="Opname Lapangan">📁 Opname Lapangan</option>
               </select>
@@ -2506,15 +2506,15 @@
             <button type="button" class="pill-btn" onclick="setPhotoProgressPill('Opname Lapangan')">Opname Lapangan</button>
           </div>
 
-          <!-- Hanya Muncul untuk Elektrik (FAT Line A, B, C, D) -->
+          <!-- Muncul untuk Elektrik & Pole view (FAT Line A, B, C, D) -->
           <div id="elektrikSubboxContainer" style="display: none; background: #f8fafc; border: 1.5px solid var(--border); border-radius: 8px; padding: 12px; margin-top: 6px; margin-bottom: 12px;">
             <div style="font-size: 0.8rem; font-weight: 700; color: var(--bmi-dark); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
-              <span>⚡ Pengaturan FAT per Line (A, B, C, D):</span>
+              <span id="lblFatSubboxTitle">⚡ Pengaturan FAT per Line (A, B, C, D):</span>
               <span id="badgeFatTotalSummary" style="background: var(--bmi-gold); color: #0f172a; padding: 2px 8px; border-radius: 10px; font-size: 0.7rem; font-weight: 800;">Total: 7 FAT</span>
             </div>
 
             <div class="form-grid-2">
-              <div class="form-group">
+              <div class="form-group" id="photoElektrikTypeGroup">
                 <label for="photoElektrikType">Sub-Kategori Elektrik *</label>
                 <select id="photoElektrikType" onchange="updatePhotoDestPreview()">
                   <option value="Terbuka & Tertutup">📁 Terbuka & Tertutup</option>
@@ -6620,9 +6620,10 @@ ${todayActivity}`;
       currentFatLine = letter;
       updateFatLineTabsAndPills();
       const progInp = document.getElementById('photoProgressManual');
+      const cat = document.getElementById('photoMainCategory') ? document.getElementById('photoMainCategory').value : 'Elektrik';
       const elType = document.getElementById('photoElektrikType') ? document.getElementById('photoElektrikType').value : 'Terbuka & Tertutup';
-      const fat = document.getElementById('photoFatSelect') ? document.getElementById('photoFatSelect').value : `${letter}01`;
-      if (progInp) progInp.value = `Elektrik ${elType} Line ${currentFatLine} ${fat}`;
+      const fat = (document.getElementById('photoFatSelect') && document.getElementById('photoFatSelect').value !== '-') ? document.getElementById('photoFatSelect').value : `${letter}01`;
+      if (progInp) progInp.value = (cat === 'Pole view') ? `Pole view Line ${currentFatLine} ${fat}` : `Elektrik ${elType} Line ${currentFatLine} ${fat}`;
       updateSelectedPhotoFileNames();
     }
 
@@ -6649,8 +6650,9 @@ ${todayActivity}`;
         b.classList.toggle('active', b.innerText === fat);
       });
       const progInp = document.getElementById('photoProgressManual');
+      const cat = document.getElementById('photoMainCategory') ? document.getElementById('photoMainCategory').value : 'Elektrik';
       const elType = document.getElementById('photoElektrikType') ? document.getElementById('photoElektrikType').value : 'Terbuka & Tertutup';
-      if (progInp) progInp.value = `Elektrik ${elType} Line ${currentFatLine} ${fat}`;
+      if (progInp) progInp.value = (cat === 'Pole view') ? `Pole view Line ${currentFatLine} ${fat}` : `Elektrik ${elType} Line ${currentFatLine} ${fat}`;
       updatePhotoDestPreview();
       updateSelectedPhotoFileNames();
     }
@@ -6662,7 +6664,7 @@ ${todayActivity}`;
 
     function getActivePhotoLine() {
       const cat = document.getElementById('photoMainCategory').value;
-      if (cat === 'Elektrik') {
+      if (cat === 'Elektrik' || cat === 'Pole view') {
         return `Line ${currentFatLine}`;
       }
       return '';
@@ -6671,19 +6673,25 @@ ${todayActivity}`;
     function handlePhotoCategoryChange() {
       const cat = document.getElementById('photoMainCategory').value;
       const elBox = document.getElementById('elektrikSubboxContainer');
-      
-      // Pilihan Line hanya ada di Elektrik (FAT Line A, B, C, D).
-      if (elBox) elBox.style.display = (cat === 'Elektrik') ? 'block' : 'none';
-      
+      const elTypeGroup = document.getElementById('photoElektrikTypeGroup');
+      const subTitle = document.getElementById('lblFatSubboxTitle');
+      const useFat = (cat === 'Elektrik' || cat === 'Pole view');
+
+      // Pilihan Line & ID FAT (A01, B01, ...) dipakai di Elektrik dan Pole view.
+      if (elBox) elBox.style.display = useFat ? 'block' : 'none';
+      if (elTypeGroup) elTypeGroup.style.display = (cat === 'Elektrik') ? '' : 'none';
+      if (subTitle) subTitle.textContent = (cat === 'Pole view') ? '📍 Pengaturan Pole view per Line (A, B, C, D):' : '⚡ Pengaturan FAT per Line (A, B, C, D):';
+      if (useFat) updateFatLineTabsAndPills();
+
       const progInp = document.getElementById('photoProgressManual');
       if (progInp) {
+        const fat = (document.getElementById('photoFatSelect') && document.getElementById('photoFatSelect').value !== '-') ? document.getElementById('photoFatSelect').value : `${currentFatLine}01`;
         if (cat === 'Pole view') {
-          progInp.value = 'Pole view';
+          progInp.value = `Pole view Line ${currentFatLine} ${fat}`;
         } else if (cat === 'Opname Lapangan') {
           progInp.value = 'Opname Lapangan';
         } else if (cat === 'Elektrik') {
           const elType = document.getElementById('photoElektrikType') ? document.getElementById('photoElektrikType').value : 'Terbuka & Tertutup';
-          const fat = (document.getElementById('photoFatSelect') && document.getElementById('photoFatSelect').value !== '-') ? document.getElementById('photoFatSelect').value : `${currentFatLine}01`;
           progInp.value = `Elektrik ${elType} Line ${currentFatLine} ${fat}`;
         } else {
           progInp.value = 'Implementasi';
@@ -6944,8 +6952,10 @@ ${todayActivity}`;
       let targetFileName = `WASPANG_${mainCat}_${idx + 1}.jpg`;
 
       if (mainCat === 'Pole view') {
-        path = `DOKUMENTASI FTTH / ${site} / Pole view`;
-        targetFileName = `${idx + 1}.jpg`;
+        const fatId = (document.getElementById('photoFatSelect') && document.getElementById('photoFatSelect').value !== '-') ? document.getElementById('photoFatSelect').value : `${currentFatLine}01`;
+        path = `DOKUMENTASI FTTH / ${site} / Pole view / ${fatId}`;
+        const suffix = (idx + 1).toString().padStart(2, '0');
+        targetFileName = `${fatId}_${suffix}.jpg`;
       } else if (mainCat === 'Elektrik') {
         const elType = document.getElementById('photoElektrikType') ? document.getElementById('photoElektrikType').value : 'Terbuka & Tertutup';
         const fatId = (document.getElementById('photoFatSelect') && document.getElementById('photoFatSelect').value !== '-') ? document.getElementById('photoFatSelect').value : `${currentFatLine}01`;
@@ -7284,6 +7294,8 @@ ${todayActivity}`;
       if (cfg.scriptUrl && cfg.scriptUrl.trim().length > 0) {
         try {
           btn.innerText = `⏳ Menyimpan ke Google Drive & Mengirim WhatsApp...`;
+          const activeMainCat = document.getElementById('photoMainCategory') ? document.getElementById('photoMainCategory').value : 'Elektrik';
+          const useFatCat = (activeMainCat === 'Elektrik' || activeMainCat === 'Pole view');
           const payload = {
             action: "UPLOAD_PHOTOS",
             uploadId: uploadId,
@@ -7291,14 +7303,14 @@ ${todayActivity}`;
             session: wsSid(),
             siteName: site,
             sow: sow,
-            mainCategory: document.getElementById('photoMainCategory') ? document.getElementById('photoMainCategory').value : 'Elektrik',
+            mainCategory: activeMainCat,
             progressText: progText,
             subPath: path,
             waspang: waspang,
             notes: notes,
-            elektrikType: document.getElementById('photoElektrikType') ? document.getElementById('photoElektrikType').value : '',
+            elektrikType: (activeMainCat === 'Elektrik' && document.getElementById('photoElektrikType')) ? document.getElementById('photoElektrikType').value : '',
             lineName: getActivePhotoLine(),
-            fatId: (document.getElementById('photoFatSelect') && document.getElementById('photoFatSelect').value !== '-') ? document.getElementById('photoFatSelect').value : '',
+            fatId: (useFatCat && document.getElementById('photoFatSelect') && document.getElementById('photoFatSelect').value !== '-') ? document.getElementById('photoFatSelect').value : '',
             files: photoItems.map(p => ({
               fileName: p.fileName,
               imageBase64: p.raw
@@ -7478,7 +7490,7 @@ ${todayActivity}`;
             statusBox.innerHTML = `
               <strong>✅ Struktur Folder Google Drive Berhasil Dibuat!</strong><br>
               Folder Utama: <code>DOKUMENTASI FTTH / ${site}</code><br>
-              Subfolder: <code>Line (Line A-D)</code>, <code>Elektrik (Terbuka/Tertutup &amp; OPM dengan FAT ID)</code>, <code>Pole view</code>, <code>Implementasi</code>, <code>Opname Lapangan</code>.<br>
+              Subfolder: <code>Elektrik (Terbuka/Tertutup &amp; OPM dengan FAT ID)</code>, <code>Pole view (FAT ID Line A-D)</code>, <code>Implementasi</code>, <code>Opname Lapangan</code>.<br>
               <div style="margin-top: 6px;">
                 <a href="${json.siteFolderUrl || json.sowFolderUrl}" target="_blank" style="display: inline-block; background: #15803d; color: #fff; padding: 4px 10px; border-radius: 4px; text-decoration: none; font-weight: bold; font-size: 0.74rem;">Buka Folder Site di Google Drive ↗</a>
               </div>
