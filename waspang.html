@@ -2516,7 +2516,7 @@
             <div class="form-grid-2">
               <div class="form-group" id="photoElektrikTypeGroup">
                 <label for="photoElektrikType">Sub-Kategori Elektrik *</label>
-                <select id="photoElektrikType" onchange="updatePhotoDestPreview()">
+                <select id="photoElektrikType" onchange="onPhotoElektrikTypeChange()">
                   <option value="Terbuka & Tertutup">📁 Terbuka & Tertutup</option>
                   <option value="OPM 1:8">📁 OPM 1:8</option>
                 </select>
@@ -4802,14 +4802,13 @@ ${todayActivity}`;
 
     function setPhotoProgressPill(text) {
       const inp = document.getElementById('photoProgressManual');
-      if (inp) {
-        inp.value = text;
-      }
       const mainCat = document.getElementById('photoMainCategory');
       if (mainCat) {
         if (text.startsWith('FAT Line')) {
-          mainCat.value = 'Elektrik';
-          handlePhotoCategoryChange();
+          if (mainCat.value !== 'Elektrik' && mainCat.value !== 'Pole view') {
+            mainCat.value = 'Elektrik';
+            handlePhotoCategoryChange();
+          }
           const letter = text.replace('FAT Line ', '').trim();
           if (typeof switchFatLineTab === 'function') switchFatLineTab(letter);
         } else if (text === 'Pole view') {
@@ -4822,11 +4821,14 @@ ${todayActivity}`;
           mainCat.value = 'Elektrik';
           handlePhotoCategoryChange();
         } else {
-          if (mainCat.value !== 'Implementasi' && mainCat.value !== 'Elektrik') {
+          if (mainCat.value !== 'Implementasi') {
             mainCat.value = 'Implementasi';
             handlePhotoCategoryChange();
           }
+          if (inp) inp.value = text;
         }
+      } else if (inp) {
+        inp.value = text;
       }
       onPhotoProgressManualChange();
       showToast(`Saran dipilih: ${text}`);
@@ -6632,6 +6634,21 @@ ${todayActivity}`;
       if (sel) switchFatLineTab(sel.value);
     }
 
+    function syncFatProgressText() {
+      const progInp = document.getElementById('photoProgressManual');
+      const cat = document.getElementById('photoMainCategory') ? document.getElementById('photoMainCategory').value : 'Elektrik';
+      if (cat !== 'Elektrik' && cat !== 'Pole view') return;
+      const elType = document.getElementById('photoElektrikType') ? document.getElementById('photoElektrikType').value : 'Terbuka & Tertutup';
+      const fat = (document.getElementById('photoFatSelect') && document.getElementById('photoFatSelect').value !== '-') ? document.getElementById('photoFatSelect').value : `${currentFatLine}01`;
+      if (progInp) progInp.value = (cat === 'Pole view') ? `Pole view Line ${currentFatLine} ${fat}` : `Elektrik ${elType} Line ${currentFatLine} ${fat}`;
+      updatePhotoDestPreview();
+      updateSelectedPhotoFileNames();
+    }
+
+    function onPhotoElektrikTypeChange() {
+      syncFatProgressText();
+    }
+
     function adjustFatCount(delta) {
       const site = getActivePhotoSite();
       const counts = getSiteFatCounts(site);
@@ -6640,6 +6657,7 @@ ${todayActivity}`;
       counts[currentFatLine] = next;
       saveSiteFatCounts(site, counts);
       updateFatLineTabsAndPills();
+      syncFatProgressText();
       showToast(`Jumlah FAT Line ${currentFatLine} menjadi ${next} FAT.`);
     }
 
@@ -7310,7 +7328,7 @@ ${todayActivity}`;
             notes: notes,
             elektrikType: (activeMainCat === 'Elektrik' && document.getElementById('photoElektrikType')) ? document.getElementById('photoElektrikType').value : '',
             lineName: getActivePhotoLine(),
-            fatId: (useFatCat && document.getElementById('photoFatSelect') && document.getElementById('photoFatSelect').value !== '-') ? document.getElementById('photoFatSelect').value : '',
+            fatId: useFatCat ? ((document.getElementById('photoFatSelect') && document.getElementById('photoFatSelect').value !== '-') ? document.getElementById('photoFatSelect').value : `${currentFatLine}01`) : '',
             files: photoItems.map(p => ({
               fileName: p.fileName,
               imageBase64: p.raw
@@ -7450,6 +7468,10 @@ ${todayActivity}`;
       }
 
       const site = getActivePhotoSite();
+      if (!site) {
+        alert(isPhotoSiteManual() ? "Ketik dulu nama site / cluster barunya." : "Pilih dulu Site Name dari DATA BASE.");
+        return;
+      }
       const sow = getActivePhotoSow();
       const counts = getSiteFatCounts(site);
       const btn = document.getElementById('btnCreateDriveFolders');

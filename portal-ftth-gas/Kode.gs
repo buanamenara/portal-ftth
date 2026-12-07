@@ -1795,7 +1795,9 @@ function rpmSettings_() {
 function rpmSignDataUri_(fileId) {
   if (!fileId) return '';
   try {
-    var blob = DriveApp.getFileById(fileId).getBlob();
+    var f = DriveApp.getFileById(fileId);
+    if (f.isTrashed()) return '';
+    var blob = f.getBlob();
     var mime = blob.getContentType() || 'image/png';
     return 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes());
   } catch (e) { return ''; }
@@ -6619,9 +6621,23 @@ function atpHtmlDoc_(d) {
   var html = '<!doctype html><html><head><meta charset="utf-8">' + atpCss_() + '<style>html,body{background:#eee}.pv{background:#fff;max-width:640px;margin:8px auto;padding:20px 24px;box-sizing:border-box;font-size:9.5pt}</style></head><body><div class="pv">' + atpPage1_(d) + atpPage2_(d) + '</div></body></html>';
   return html;
 }
-function atpIdBaru_(atp) {
-  var seq = atpSheet_().getLastRow();
-  return 'ATP-' + atp.iso.split('-').join('') + '-' + ('000' + seq).slice(-3);
+function atpIdBaru_(atp, sh) {
+  sh = sh || atpSheet_();
+  var prefix = 'ATP-' + atp.iso.split('-').join('') + '-';
+  var last = sh.getLastRow(), maxSeq = 0;
+  if (last >= 2) {
+    var ids = sh.getRange(2, 1, last - 1, 1).getValues();
+    for (var i = 0; i < ids.length; i++) {
+      var s = String(ids[i][0] || '').trim();
+      if (s.indexOf(prefix) === 0) {
+        var num = parseInt(s.slice(prefix.length), 10);
+        if (!isNaN(num) && num > maxSeq) maxSeq = num;
+      }
+    }
+  }
+  var next = String(maxSeq + 1);
+  while (next.length < 3) next = '0' + next;
+  return prefix + next;
 }
 function atpTxt_(body, text, o) {
   o = o || {};
@@ -6828,55 +6844,82 @@ function atpPreview_(data) {
 // Tulis Tanggal ATP ke kolom ATP Start dan RECTI Start di DATA BASE untuk site yang Name-nya cocok dengan field Cluster
 // di FORM ATP. Bila ada beberapa baris SOW untuk nama yang sama, diutamakan baris SOW "Cluster". Tidak pernah membatalkan
 // pembuatan FORM ATP/PDF - kegagalan di sini hanya menambah warning supaya pengaju tahu harus mengisi manual.
-function atpSyncDataBase_(clusterName, isoDate) {
+function atpSyncDataBaseBatch_(sites) {
+  var warnings = [];
+  if (!sites || !sites.length) return { ok: true, rows: 0, warnings: warnings };
   try {
     var db = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('DATA BASE');
-    if (!db) return { ok: false, warning: 'Sheet DATA BASE tidak ditemukan; ATP Start/RECTI Start tidak terisi otomatis.' };
+    if (!db) return { ok: false, rows: 0, warnings: ['Sheet DATA BASE tidak ditemukan; ATP Start/RECTI Start tidak terisi otomatis.'] };
     var h = dokHdr_(db);
     var cName = dokFind_(h, /^Name$/i), cSow = dokFind_(h, /^SOW$/i), cAtpStart = dokFind_(h, /^ATP Start$/i), cRectiStart = dokFind_(h, /^RECTI Start$/i);
-    if (!cName || !cAtpStart || !cRectiStart) return { ok: false, warning: 'Kolom Name/ATP Start/RECTI Start tidak ditemukan di DATA BASE; ATP Start/RECTI Start tidak terisi otomatis.' };
+    if (!cName || !cAtpStart || !cRectiStart) return { ok: false, rows: 0, warnings: ['Kolom Name/ATP Start/RECTI Start tidak ditemukan di DATA BASE; ATP Start/RECTI Start tidak terisi otomatis.'] };
     var lastRow = db.getLastRow();
-    if (lastRow < 5) return { ok: false, warning: 'DATA BASE belum ada data site; ATP Start/RECTI Start tidak terisi otomatis.' };
+    if (lastRow < 5) return { ok: false, rows: 0, warnings: ['DATA BASE belum ada data site; ATP Start/RECTI Start tidak terisi otomatis.'] };
     var n = lastRow - 4;
     var names = db.getRange(5, cName, n, 1).getValues();
     var sows = cSow ? db.getRange(5, cSow, n, 1).getValues() : null;
-    var want = normalizeText_(clusterName);
-    var rows = [];
+    var byName = {};
     for (var i = 0; i < n; i++) {
-      if (normalizeText_(names[i][0]) === want) rows.push(i);
+      var k = normalizeText_(names[i][0]);
+      if (!k) continue;
+      if (!byName[k]) byName[k] = [];
+      byName[k].push(i);
     }
-    if (!rows.length) return { ok: false, warning: 'Site/Cluster "' + clusterName + '" tidak ditemukan di DATA BASE (kolom Name); ATP Start/RECTI Start tidak terisi otomatis, isi manual.' };
-    if (rows.length > 1 && sows) {
-      var clusterRows = rows.filter(function (i) { return normalizeText_(sows[i][0]) === 'cluster'; });
-      if (clusterRows.length) rows = clusterRows;
-    }
-    var dm = String(isoDate).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    var tgl = dm ? new Date(+dm[1], +dm[2] - 1, +dm[3]) : null;
-    if (!tgl) return { ok: false, warning: 'Tanggal ATP tidak valid; ATP Start/RECTI Start tidak terisi otomatis.' };
-    rows.forEach(function (i) {
-      var r = 5 + i;
-      db.getRange(r, cAtpStart).setValue(tgl);
-      db.getRange(r, cRectiStart).setValue(tgl);
+    var updated = 0;
+    sites.forEach(function (s) {
+      var clusterName = s.cluster, isoDate = s.atp && s.atp.iso ? s.atp.iso : s.isoDate;
+      var rows = byName[normalizeText_(clusterName)] || [];
+      if (!rows.length) {
+        warnings.push('Site/Cluster "' + clusterName + '" tidak ditemukan di DATA BASE (kolom Name); ATP Start/RECTI Start tidak terisi otomatis, isi manual.');
+        return;
+      }
+      if (rows.length > 1 && sows) {
+        var clusterRows = rows.filter(function (idx) { return normalizeText_(sows[idx][0]) === 'cluster'; });
+        if (clusterRows.length) rows = clusterRows;
+      }
+      var dm = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      var tgl = dm ? new Date(+dm[1], +dm[2] - 1, +dm[3]) : null;
+      if (!tgl) {
+        warnings.push('Tanggal ATP tidak valid untuk "' + clusterName + '"; ATP Start/RECTI Start tidak terisi otomatis.');
+        return;
+      }
+      rows.forEach(function (idx) {
+        var r = 5 + idx;
+        db.getRange(r, cAtpStart).setValue(tgl);
+        db.getRange(r, cRectiStart).setValue(tgl);
+        updated++;
+      });
     });
-    SpreadsheetApp.flush();
-    return { ok: true, rows: rows.length };
+    if (updated) SpreadsheetApp.flush();
+    return { ok: warnings.length === 0, rows: updated, warnings: warnings };
   } catch (e) {
-    return { ok: false, warning: 'Gagal mengisi ATP Start/RECTI Start otomatis: ' + e };
+    return { ok: false, rows: 0, warnings: ['Gagal mengisi ATP Start/RECTI Start otomatis: ' + e] };
   }
+}
+function atpSyncDataBase_(clusterName, isoDate) {
+  var res = atpSyncDataBaseBatch_([{ cluster: clusterName, isoDate: isoDate }]);
+  return { ok: res.ok, rows: res.rows, warning: res.warnings.join(' ') };
 }
 function atpCreate_(data, oleh) {
   var d = atpNorm_(data);
-  d.idAtp = atpIdBaru_(d.atp);
-  var blob = atpPdf_(d, d.idAtp);
-  var safeLabel = (d.multi ? (d.regionRpm + ' (' + d.sites.length + ' Site)') : d.sites[0].cluster).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80);
-  var name = 'FORM ATP ' + d.atp.iso + ' - ' + safeLabel + '.pdf';
-  var file = atpFolder_().createFile(blob.setName(name));
-  var tglAtpCol = d.multi ? d.rentangAtp : d.atp.iso;
-  atpSheet_().appendRow([d.idAtp, new Date(), oleh || '', d.aju.iso, tglAtpCol, d.regionRpm, d.regionSite, d.cluster, d.total, d.b1, d.b2, d.rekening, file.getUrl()]);
-  d.sites.forEach(function (s) {
-    var sync = atpSyncDataBase_(s.cluster, s.atp.iso);
-    if (!sync.ok && sync.warning) d.warnings.push(sync.warning);
-  });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  var sh, file, blob, name;
+  try {
+    sh = atpSheet_();
+    d.idAtp = atpIdBaru_(d.atp, sh);
+    blob = atpPdf_(d, d.idAtp);
+    var safeLabel = (d.multi ? (d.regionRpm + ' (' + d.sites.length + ' Site)') : d.sites[0].cluster).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80);
+    name = 'FORM ATP ' + d.atp.iso + ' - ' + safeLabel + '.pdf';
+    file = atpFolder_().createFile(blob.setName(name));
+    var tglAtpCol = d.multi ? d.rentangAtp : d.atp.iso;
+    sh.appendRow([d.idAtp, new Date(), oleh || '', d.aju.iso, tglAtpCol, d.regionRpm, d.regionSite, d.cluster, d.total, d.b1, d.b2, d.rekening, file.getUrl()]);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  var sync = atpSyncDataBaseBatch_(d.sites);
+  if (sync.warnings && sync.warnings.length) d.warnings = d.warnings.concat(sync.warnings);
   // pdf + name: halaman langsung menyimpan PDF ke perangkat (tidak dialihkan ke Google Drive); url tetap untuk tautan "Buka di Drive".
   return { ok: true, url: file.getUrl(), downloadUrl: 'https://drive.google.com/uc?export=download&id=' + file.getId(),
     pdf: Utilities.base64Encode(blob.getBytes()), name: name, warnings: d.warnings };

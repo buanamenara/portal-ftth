@@ -328,7 +328,10 @@ function getOrCreateFolderPath_(rootFolder, pathStr) {
 // ===================== CREATE_SITE_FOLDERS =====================
 
 function createSiteFoldersInDrive_(payload) {
-  var siteName = payload.siteName;
+  var siteName = String(payload.siteName || '').trim();
+  if (!siteName) {
+    return { status: 'error', message: 'Nama site tidak boleh kosong.' };
+  }
   var fatCounts = payload.fatCounts || {};
 
   var docRoot = DriveApp.getFolderById(CONFIG.DOKUMENTASI_FOLDER_ID);
@@ -390,10 +393,12 @@ function uploadWaspangPhotos_(payload) {
   });
 
   var caption = buildWaspangPhotoCaption_(payload);
-  var waOk = sendWaspangPhotosToWhatsApp_(blobs, saved, caption, botGrupSite_(payload.siteName, payload.sow));
+  var grupKey = botGrupSite_(payload.siteName, payload.sow);
+  var grupOff = botGrupMati_(grupKey);
+  var waOk = grupOff ? 'GRUP_OFF' : sendWaspangPhotosToWhatsApp_(blobs, saved, caption, grupKey);
   logWaspangPhotoToSheet_(payload, targetFolder.getUrl(), saved, waOk);
 
-  var res = { status: 'success', folderUrl: targetFolder.getUrl(), waSent: waOk };
+  var res = { status: 'success', folderUrl: targetFolder.getUrl(), waSent: waOk === true, waStatus: waOk === 'GRUP_OFF' ? 'GRUP_OFF' : (waOk ? 'SENT_WA' : 'GAGAL_WA') };
   uploadStatusSet_(payload.uploadId, res);
   return res;
 }
@@ -1098,6 +1103,9 @@ function botSapaOrang_(p, arg) {
   BOT_SAPA_PAKSA_ = true;
   var teks;
   try { teks = botSapa_({ from: 'admin-' + nama, fromName: nama }, pesan); } finally { BOT_SAPA_PAKSA_ = false; }
+  if (p.chat !== 'group' && botGrupMati_('')) {
+    return '🔴 Grup utama (*' + botGrupNama_('') + '*) sedang *OFF* — nyalakan dulu dengan ' + waKode_('grup utama on') + ' sebelum mengirim sapaan.';
+  }
   var tujuan = p.chat === 'group' ? { to: p.jid } : { grup: '' }, t = Date.now();
   PropertiesService.getScriptProperties().setProperty(WAQ_PREFIX_ + t + '_sapa' + Math.floor(Math.random() * 1e6), JSON.stringify({ t: t, n: 0, last: 0,
     files: [], to: tujuan.to || '', grup: tujuan.grup || '', mentions: [], text: waText_('✦ ' + teks) }));
@@ -1439,11 +1447,11 @@ function botAiSatu_(pv, key, model, sistem, tanya, maxTok) {
     }
   }
   if (teks) return { ok: true, code: 200, teks: teks };
-  var errMsg = (j.error && (j.error.message || j.error.code)) || raw.slice(0, 160);
+  var errMsg = (j.error && (j.error.message || j.error.code)) || (code === 200 ? 'Respons AI kosong (token tidak cukup atau terfilter)' : raw.slice(0, 160));
   return {
     ok: false, code: code,
     rateLimit: code === 429 || /rate.?limit|quota|resource_exhausted/i.test(String(errMsg)),
-    authErr: code === 401 || code === 403,
+    authErr: code === 401 || code === 403 || (code === 400 && /api.?key|invalid_argument|permission_denied/i.test(String(errMsg))),
     detail: String(errMsg || '').slice(0, 160)
   };
 }
@@ -1549,9 +1557,9 @@ function botAiCmd_(arg, p) {
       try { if (props.getProperty(pvK.keyProp)) props.deleteProperty(pvK.keyProp); } catch (e) {}
       try { CacheService.getScriptCache().remove('ai_cd_' + pvK.id); } catch (e) {}
       var mdlK = botAiModelOf_(props, pvK), t0K = Date.now();
-      var resK = botAiSatu_(pvK, valK, mdlK, 'Balas tepat satu kata: OK', 'Tes koneksi', 32), msK = Date.now() - t0K;
+      var resK = botAiSatu_(pvK, valK, mdlK, 'Balas tepat satu kata: OK', 'Tes koneksi', 128), msK = Date.now() - t0K;
       if (!resK.ok && !resK.authErr && pvK.fallbackModel && pvK.fallbackModel !== mdlK) {
-        var r2K = botAiSatu_(pvK, valK, pvK.fallbackModel, 'Balas tepat satu kata: OK', 'Tes koneksi', 32);
+        var r2K = botAiSatu_(pvK, valK, pvK.fallbackModel, 'Balas tepat satu kata: OK', 'Tes koneksi', 128);
         if (r2K.ok) { resK = r2K; mdlK = pvK.fallbackModel; msK = Date.now() - t0K; }
       }
       var detK = resK.detail ? ' — ' + String(resK.detail).replace(/[\r\n]+/g, ' ').slice(0, 70) : '';
@@ -1568,9 +1576,9 @@ function botAiCmd_(arg, p) {
     var cache = CacheService.getScriptCache(), baris = ['🧪 *Uji Koneksi AI Gratis IRIS*'];
     siap.forEach(function (pv) {
       var key = botAiKeyOf_(props, pv), mdl = botAiModelOf_(props, pv), t0 = Date.now();
-      var res = botAiSatu_(pv, key, mdl, 'Balas tepat satu kata: OK', 'Tes koneksi', 32), ms = Date.now() - t0;
+      var res = botAiSatu_(pv, key, mdl, 'Balas tepat satu kata: OK', 'Tes koneksi', 128), ms = Date.now() - t0;
       if (!res.ok && !res.authErr && pv.fallbackModel && pv.fallbackModel !== mdl) {
-        var r2 = botAiSatu_(pv, key, pv.fallbackModel, 'Balas tepat satu kata: OK', 'Tes koneksi', 32);
+        var r2 = botAiSatu_(pv, key, pv.fallbackModel, 'Balas tepat satu kata: OK', 'Tes koneksi', 128);
         if (r2.ok) { res = r2; mdl = pv.fallbackModel; ms = Date.now() - t0; }
       }
       var det = res.detail ? ' — ' + String(res.detail).replace(/[\r\n]+/g, ' ').slice(0, 70) : '';
@@ -3055,14 +3063,32 @@ function botBelum_() {
 }
 
 // ---- !hapuspesan (khusus WA_OWNER, reply ke pesan IRIS): tarik pesan WA + bila laporan foto, hapus juga di LOG FOTO WASPANG, JURNAL, & Drive (Trash). ----
+function botNormNote_(s) {
+  return String(s || '').replace(/\r/g, '').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function botProgCocok_(wantProg, rKat, rSub) {
+  var norm = function (s) {
+    return String(s || '').toLowerCase().replace(/[\/&\-–—]+/g, ' ').replace(/\s+/g, ' ').trim();
+  };
+  var wp = norm(wantProg), ks = norm((rKat || '') + ' ' + (rSub || ''));
+  if (!wp || !ks) return true;
+  if (ks.indexOf(wp) >= 0 || wp.indexOf(ks) >= 0) return true;
+  // Bila caption memuat ID FAT (A01, B02, ...), ID FAT di baris wajib cocok persis.
+  var wf = wp.match(/\b([abcd]\d{2})\b/);
+  if (wf && ks.indexOf(wf[1]) < 0) return false;
+  var toks = ks.split(' ').filter(function (w) { return w.length >= 2; });
+  return toks.length > 0 && toks.every(function (w) { return wp.indexOf(w) >= 0; });
+}
 function botParseFotoCaption_(qt) {
-  var t = String(qt || '').replace(/\r/g, '').replace(/[*`]/g, '');
+  var raw = String(qt || '').replace(/\r/g, '');
+  var notesM = raw.match(/Catatan\s*\*?\s*:\s*\n?([\s\S]+)$/i);
+  var headRaw = notesM ? raw.slice(0, notesM.index) : raw;
+  var t = headRaw.replace(/[*`]/g, '');
   if (!/LAPORAN WASPANG/i.test(t) || !/Site Name\s*:/i.test(t)) return null;
   var ambil = function (re) {
     var m = t.match(re);
-    return m ? String(m[1] || '').replace(/_/g, '_').trim() : '';
+    return m ? String(m[1] || '').trim() : '';
   };
-  var notesM = t.match(/Catatan\s*:\s*\n?([\s\S]+)$/i);
   return {
     site: ambil(/Site Name\s*:\s*([^\n]+)/i),
     sow: ambil(/SOW\s*:\s*([^\n]+)/i),
@@ -3082,70 +3108,88 @@ function botHapusPesan_(p) {
   var parsed = botParseFotoCaption_(p.quotedText);
   if (!parsed || !parsed.site) {
     p.cmd = 'hapuspesan';
-    return { status: 'success', deleteQuoted: true, reply: waText_('✦ 🗑️ Pesan IRIS ditarik dari WhatsApp.') };
+    var msgTarik = p.quotedFromMe === false
+      ? '✦ 🗑️ Permintaan tarik pesan dikirim ke WhatsApp _(berhasil hanya bila IRIS adalah admin grup)_.'
+      : '✦ 🗑️ Pesan IRIS ditarik dari WhatsApp.';
+    return { status: 'success', deleteQuoted: true, reply: waText_(msgTarik) };
   }
   p.cmd = 'hapuspesan';
-  var sh = getWaspangSpreadsheet_().getSheetByName('LOG FOTO WASPANG');
-  if (!sh || sh.getLastRow() < 2) {
-    return { status: 'success', deleteQuoted: true, reply: waText_('✦ 🗑️ Pesan WA ditarik.\n> Sheet LOG FOTO WASPANG kosong / baris sudah tidak ada.') };
-  }
-  var h = sheetHeader_(sh), last = sh.getLastRow(), vals = sh.getRange(2, 1, last - 1, h.width).getValues();
-  var c = {
-    ts: h.idx['timestamp'], site: h.idx['site name'], sow: h.idx['sow'],
-    wasp: h.idx['nama waspang'], kat: h.idx['kategori pekerjaan'], sub: h.idx['subfolder / fat'],
-    url: h.idx['link foto drive'], note: h.idx['catatan lapangan']
-  };
-  var wantSite = cleanClusterNameForSync_(parsed.site).toLowerCase();
-  var wantSow = String(parsed.sow || '').trim().toLowerCase();
-  var wantWasp = String(parsed.waspang || '').trim().toLowerCase();
-  var wantProg = String(parsed.progress || '').trim().toLowerCase();
-  var wantNote = String(parsed.notes || '').trim().toLowerCase();
-  var qTime = Number(p.quotedTime) || 0, now = Date.now(), hits = [];
-  for (var i = vals.length - 1; i >= 0; i--) {
-    var r = vals[i];
-    var rSite = cleanClusterNameForSync_(r[c.site]).toLowerCase();
-    if (!rSite || rSite !== wantSite) continue;
-    if (wantSow && c.sow !== undefined && String(r[c.sow] || '').trim().toLowerCase() !== wantSow) continue;
-    if (wantWasp && c.wasp !== undefined && String(r[c.wasp] || '').trim().toLowerCase() !== wantWasp) continue;
-    var rTs = r[c.ts] instanceof Date ? r[c.ts].getTime() : Date.parse(String(r[c.ts] || ''));
-    if (isNaN(rTs)) rTs = 0;
-    if (qTime && rTs && Math.abs(rTs - qTime) > 20 * 60000) continue;
-    if (!qTime && rTs && now - rTs > 72 * 3600000) continue;   // jaga agar tidak menyentuh unggahan lama > 3 hari
-    if (wantNote && c.note !== undefined) {
-      var rNote = String(r[c.note] || '').trim().toLowerCase();
-      if (rNote && rNote !== wantNote) continue;
-    } else if (wantProg) {
-      var rKat = (c.kat !== undefined ? String(r[c.kat] || '') : '') + ' ' + (c.sub !== undefined ? String(r[c.sub] || '') : '');
-      if (rKat.trim() && rKat.toLowerCase().indexOf(wantProg) < 0) continue;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = getWaspangSpreadsheet_().getSheetByName('LOG FOTO WASPANG');
+    if (!sh || sh.getLastRow() < 2) {
+      return { status: 'success', deleteQuoted: true, reply: waText_('✦ 🗑️ Pesan WA ditarik.\n> Sheet LOG FOTO WASPANG kosong / baris sudah tidak ada.') };
     }
-    hits.push({ idx: i, rowNum: i + 2, ts: rTs, row: r });
-  }
-  if (!hits.length) {
-    return { status: 'success', deleteQuoted: true, reply: waText_('✦ 🗑️ Pesan WA ditarik.\n> Baris cocok di LOG FOTO WASPANG tidak ditemukan (mungkin sudah terhapus sebelumnya).') };
-  }
-  // Ambil hanya 1 batch unggahan terbaru (dalam rentang 3 menit dari baris cocok paling akhir).
-  var anchorTs = hits[0].ts;
-  var batch = anchorTs ? hits.filter(function (x) { return !x.ts || Math.abs(anchorTs - x.ts) <= 3 * 60000; }) : [hits[0]];
-  batch.sort(function (a, b) { return b.rowNum - a.rowNum; });   // hapus dari baris bawah ke atas
-  var trashed = 0;
-  batch.forEach(function (x) {
-    if (c.url !== undefined) {
-      var fid = botDriveIdDariUrl_(x.row[c.url]);
-      if (fid) {
-        try { DriveApp.getFileById(fid).setTrashed(true); trashed++; } catch (e) { console.error('Trash foto gagal ' + fid + ': ' + e); }
+    var h = sheetHeader_(sh), last = sh.getLastRow(), vals = sh.getRange(2, 1, last - 1, h.width).getValues();
+    var c = {
+      ts: h.idx['timestamp'], site: h.idx['site name'], sow: h.idx['sow'],
+      wasp: h.idx['nama waspang'], kat: h.idx['kategori pekerjaan'], sub: h.idx['subfolder / fat'],
+      url: h.idx['link foto drive'], note: h.idx['catatan lapangan']
+    };
+    var wantSite = cleanClusterNameForSync_(parsed.site).toLowerCase();
+    var wantSow = String(parsed.sow || '').trim().toLowerCase();
+    var wantWasp = String(parsed.waspang || '').trim().toLowerCase();
+    var wantProg = String(parsed.progress || '').trim().toLowerCase();
+    var wantNote = botNormNote_(parsed.notes);
+    var qTime = Number(p.quotedTime) || 0, now = Date.now(), hits = [];
+    for (var i = vals.length - 1; i >= 0; i--) {
+      var r = vals[i];
+      var rSite = cleanClusterNameForSync_(r[c.site]).toLowerCase();
+      if (!rSite || rSite !== wantSite) continue;
+      if (wantSow && c.sow !== undefined && String(r[c.sow] || '').trim().toLowerCase() !== wantSow) continue;
+      if (wantWasp && c.wasp !== undefined && String(r[c.wasp] || '').trim().toLowerCase() !== wantWasp) continue;
+      var rTs = r[c.ts] instanceof Date ? r[c.ts].getTime() : Date.parse(String(r[c.ts] || ''));
+      if (isNaN(rTs)) rTs = 0;
+      if (qTime && rTs && Math.abs(rTs - qTime) > 20 * 60000) continue;
+      if (!qTime && rTs && now - rTs > 72 * 3600000) continue;   // jaga agar tidak menyentuh unggahan lama > 3 hari
+      if (wantNote && c.note !== undefined) {
+        if (botNormNote_(r[c.note]) !== wantNote) continue;
+      } else if (wantProg) {
+        var rKat = c.kat !== undefined ? String(r[c.kat] || '') : '';
+        var rSub = c.sub !== undefined ? String(r[c.sub] || '') : '';
+        if (!botProgCocok_(wantProg, rKat, rSub)) continue;
       }
+      hits.push({ idx: i, rowNum: i + 2, ts: rTs, row: r });
     }
-    try { jurnalTandai_(jurnalKunci_('LOG FOTO WASPANG', h, x.row), 'hapus'); } catch (e) { console.error('Jurnal hapus foto: ' + e); }
-    sh.deleteRow(x.rowNum);
-  });
-  return {
-    status: 'success', deleteQuoted: true,
-    reply: waText_(['✦ 🗑️ *Laporan foto dihapus*',
-      '- Site: *' + parsed.site + '*',
-      '- Pesan WA ditarik',
-      '- `LOG FOTO WASPANG`: *' + batch.length + '* baris dihapus & ditandai di jurnal',
-      '- Drive: *' + trashed + '* file dipindah ke Trash _(aman 30 hari)_'].join('\n'))
-  };
+    if (!hits.length) {
+      return { status: 'success', deleteQuoted: true, reply: waText_('✦ 🗑️ Pesan WA ditarik.\n> Baris cocok di LOG FOTO WASPANG tidak ditemukan (mungkin sudah terhapus sebelumnya).') };
+    }
+    // Pilih batch terdekat dengan waktu pesan yang di-reply (atau terbaru bila qTime tidak tersedia), lalu ambil semua foto dalam 3 menit.
+    var anchor = hits[0];
+    if (qTime) {
+      var bestDiff = anchor.ts ? Math.abs(anchor.ts - qTime) : Infinity;
+      hits.forEach(function (x) {
+        var d = x.ts ? Math.abs(x.ts - qTime) : Infinity;
+        if (d < bestDiff) { bestDiff = d; anchor = x; }
+      });
+    }
+    var anchorTs = anchor.ts;
+    var batch = anchorTs ? hits.filter(function (x) { return !x.ts || Math.abs(anchorTs - x.ts) <= 3 * 60000; }) : [anchor];
+    batch.sort(function (a, b) { return b.rowNum - a.rowNum; });   // hapus dari baris bawah ke atas
+    var trashed = 0;
+    batch.forEach(function (x) {
+      if (c.url !== undefined) {
+        var fid = botDriveIdDariUrl_(x.row[c.url]);
+        if (fid) {
+          try { DriveApp.getFileById(fid).setTrashed(true); trashed++; } catch (e) { console.error('Trash foto gagal ' + fid + ': ' + e); }
+        }
+      }
+      try { jurnalTandai_(jurnalKunci_('LOG FOTO WASPANG', h, x.row), 'hapus'); } catch (e) { console.error('Jurnal hapus foto: ' + e); }
+      sh.deleteRow(x.rowNum);
+    });
+    SpreadsheetApp.flush();
+    return {
+      status: 'success', deleteQuoted: true,
+      reply: waText_(['✦ 🗑️ *Laporan foto dihapus*',
+        '- Site: *' + parsed.site + '*',
+        '- Pesan WA ditarik',
+        '- `LOG FOTO WASPANG`: *' + batch.length + '* baris dihapus & ditandai di jurnal',
+        '- Drive: *' + trashed + '* file dipindah ke Trash _(aman 30 hari)_'].join('\n'))
+    };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // foto [site] : dokumentasi foto dari LOG FOTO WASPANG. Dengan site = jumlah foto per kategori, unggahan terakhir, folder Drive.
@@ -3724,11 +3768,33 @@ function botBaPekerjaanBaru_() {
   botBersihkanSungaiKupangBa100_(ss);
   var sh = ss.getSheetByName('BA PEKERJAAN');
   if (!sh) return;
-  var last = sh.getLastRow(), seen = Number(props.getProperty('BOT_BAP_LAST') || 0);
-  if (!seen || last < seen || last < 5) { props.setProperty('BOT_BAP_LAST', String(Math.max(last, 4))); return; }
-  if (last === seen) return;
-  var rows = sh.getRange(seen + 1, 1, Math.min(last - seen, 10), Math.min(sh.getLastColumn(), 15)).getValues();
-  props.setProperty('BOT_BAP_LAST', String(last));
+  var last = sh.getLastRow();
+  if (last < 5) { props.setProperty('BOT_BAP_LAST', ''); return; }
+  var rawSeen = String(props.getProperty('BOT_BAP_LAST') || '').trim();
+  var allRows = sh.getRange(5, 1, last - 4, Math.min(sh.getLastColumn(), 15)).getValues();
+  var validRows = allRows.filter(function (r) { return String(r[0] || '').trim(); });
+  if (!validRows.length) return;
+  var latestId = String(validRows[validRows.length - 1][0]).trim();
+  // Kompatibel dengan format lama (nomor baris) maupun format baru (ID BA terakhir, tahan terhadap penghapusan baris BA lama).
+  if (!rawSeen) { props.setProperty('BOT_BAP_LAST', latestId); return; }
+  var rows = [];
+  if (/^\d+$/.test(rawSeen)) {
+    var oldRow = Number(rawSeen);
+    rows = last > oldRow ? allRows.slice(Math.max(0, oldRow - 4)) : [];
+  } else {
+    var idxSeen = -1;
+    for (var k = validRows.length - 1; k >= 0; k--) {
+      if (String(validRows[k][0]).trim() === rawSeen) { idxSeen = k; break; }
+    }
+    if (idxSeen >= 0) rows = validRows.slice(idxSeen + 1);
+    else rows = validRows.filter(function (r) { return String(r[0]).trim() > rawSeen; });
+  }
+  if (!rows.length) {
+    if (rawSeen !== latestId) props.setProperty('BOT_BAP_LAST', latestId);
+    return;
+  }
+  rows = rows.slice(-10);
+  props.setProperty('BOT_BAP_LAST', latestId);
   rows.forEach(function (r, i) {
     var id = String(r[0] || '').trim(), site = siteName_(r[2]);
     if (!id && !site) return;
@@ -4747,9 +4813,13 @@ function botRevisiJalan_(pend, who) {
       invalidateClusterCache_(full[h.idx['cluster name']], h.idx['sow'] !== undefined ? full[h.idx['sow']] : '');
     }
     var props = PropertiesService.getScriptProperties(), t = Date.now() + Math.floor(Math.random() * 1000);
-    props.setProperty(WAQ_PREFIX_ + t + '_revisi', JSON.stringify({ t: t, n: 0, last: 0, files: [], mentions: [], text: grup, grup: botGrupSite_(s.site, s.sow) }));
+    var revGrup = botGrupSite_(s.site, s.sow), revMati = botGrupMati_(revGrup);
+    if (!revMati) {
+      props.setProperty(WAQ_PREFIX_ + t + '_revisi', JSON.stringify({ t: t, n: 0, last: 0, files: [], mentions: [], text: grup, grup: revGrup }));
+    }
     return '✅ ' + jenis + ' disimpan: ' + botRevisiJudul_(s) + '\n' + pend.ubah +
-      '\nSalinan sebelum diubah di tab ' + BOT_DAILY_ARSIP_ + ' (spreadsheet LOG ARSIP). Grup diberi tahu.';
+      '\nSalinan sebelum diubah di tab ' + BOT_DAILY_ARSIP_ + ' (spreadsheet LOG ARSIP). ' +
+      (revMati ? 'Grup sedang OFF (tidak dikirim ke grup).' : 'Grup diberi tahu.');
   } finally {
     lock.releaseLock();
   }
@@ -5020,7 +5090,7 @@ var BOT_SOW_URUT_ = ['Cluster', 'Subfeeder', 'Mainfeeder', 'Hubfeeder', 'Uplink'
 // Singkatan kota (kolom KOTA di DATA BASE). Region (wilayah besar) lewat kalsel / kalbar.
 var BOT_KOTA_ALIAS_ = { bjm: 'banjarmasin', banjar: 'banjarmasin', ptk: 'pontianak', bjb: 'banjarbaru', mtp: 'martapura',
   batola: 'barito kuala', hst: 'hulu sungai tengah', tala: 'tanah laut' };
-var BOT_REGION_ALIAS_ = { kalsel: 'Banjarmasin', bjm: 'Banjarmasin', kalbar: 'Pontianak', ptk: 'Pontianak' };
+var BOT_REGION_ALIAS_ = { kalsel: 'Banjarmasin', kalbar: 'Pontianak' };
 
 // ===================== GRUP WA PER REGION (perintah "grup") =====================
 // Script Property BOT_GRUP_REGION = {"Pontianak": "<nama grup WA>"}. Selama kosong, semua seperti biasa (satu grup).
@@ -5114,9 +5184,11 @@ function botGrupCmd_(arg, p) {
   var props = PropertiesService.getScriptProperties(), map = botGrupMap_(), utama = botGrupNama_(''), m;
   var regions = [], km = botKotaMap_();
   Object.keys(km.regName).forEach(function (n) { var r = km.regName[n]; if (regions.indexOf(r) < 0) regions.push(r); });
+  var grupAlias = { bjm: 'banjarmasin', ptk: 'pontianak' };
   var cariRegion = function (w) {
     w = String(w || '').toLowerCase();
     if (BOT_REGION_ALIAS_[w]) w = BOT_REGION_ALIAS_[w].toLowerCase();
+    else if (grupAlias[w]) w = grupAlias[w];
     return regions.concat(Object.keys(map)).filter(function (r) { return r.toLowerCase() === w; })[0] || '';
   };
   // Pintasan dari dalam grup: "!grup off" / "!grup on" (otomatis berlaku untuk grup tempat perintah diketik).
@@ -5125,7 +5197,7 @@ function botGrupCmd_(arg, p) {
     botGrupSetOff_(curCtx, matiCur);
     var labelCur = curCtx ? 'region *' + curCtx + '*' : 'utama (*' + utama + '*)';
     return matiCur
-      ? '🔴 *IRIS dimatikan* di grup ' + labelCur + '.\n> Jadwal, laporan otomatis, BA, dan balasan bot di grup ini dihentikan sementara (data portal tetap tersimpan). Nyalakan lagi: ' + waKode_('grup ' + (curCtx ? curCtx.toLowerCase() : 'utama') + ' on')
+      ? '🔴 *IRIS dimatikan* di grup ' + labelCur + '.\n> Jadwal, laporan otomatis, BA, dan balasan bot di grup ini dihentikan sementara (data portal tetap tersimpan). Nyalakan lagi: ' + waKode_('!grup ' + (curCtx ? curCtx.toLowerCase() : 'utama') + ' on')
       : '🟢 *IRIS diaktifkan kembali* di grup ' + labelCur + '.';
   }
   if ((m = arg.match(/^(\S+)\s+(on|nyala|nyalakan|aktif|aktifkan|off|mati|matikan)$/i))) {
@@ -5138,15 +5210,16 @@ function botGrupCmd_(arg, p) {
     botGrupSetOff_(targetT, matiT);
     var labelT = targetT ? 'region *' + targetT + '* (' + map[targetT] + ')' : 'utama (*' + utama + '*)';
     return matiT
-      ? '🔴 *IRIS dimatikan (OFF)* di grup ' + labelT + '.\n> Jadwal otomatis, laporan WA, BA, dan perintah bot di grup ini dihentikan sementara (pengaturan grup tetap tersimpan, data portal tetap aman di sheet & Drive).\n> Nyalakan lagi: ' + waKode_('grup ' + (targetT ? targetT.toLowerCase() : 'utama') + ' on')
+      ? '🔴 *IRIS dimatikan (OFF)* di grup ' + labelT + '.\n> Jadwal otomatis, laporan WA, BA, dan perintah bot di grup ini dihentikan sementara (pengaturan grup tetap tersimpan, data portal tetap aman di sheet & Drive).\n> Nyalakan lagi: ' + waKode_((p && p.chat === 'group' ? '!' : '') + 'grup ' + (targetT ? targetT.toLowerCase() : 'utama') + ' on')
       : '🟢 *IRIS diaktifkan (ON)* di grup ' + labelT + '.';
   }
   if ((m = arg.match(/^(\S+)\s+tim\s+(.+)$/i))) {
     var tim = botTim_(), nm = Object.keys(tim).filter(function (n) { return n.toLowerCase() === m[2].trim().toLowerCase(); })[0];
     if (!nm) return 'Nama "' + m[2].trim() + '" belum ada di daftar tim. Tambah dulu: ' + waKode_('tim <nama> <nomor WA>') + '.';
-    var tg = /^(utama|bawaan|banjarmasin|kalsel|bjm)$/i.test(m[1]) || cariRegion(m[1]) === utama ? '' : cariRegion(m[1]);
+    var isUtamaTim = /^(utama|bawaan|banjarmasin|kalsel|bjm)$/i.test(m[1]) || cariRegion(m[1]).toLowerCase() === utama.toLowerCase();
+    var tg = isUtamaTim ? '' : cariRegion(m[1]);
     if (tg && !map[tg]) return 'Grup region ' + tg + ' belum diatur. Atur dulu: ' + waKode_('grup ' + tg.toLowerCase() + ' <nama grup WA>') + '.';
-    if (!tg && !/^(utama|bawaan|banjarmasin|kalsel|bjm)$/i.test(m[1]) && cariRegion(m[1]) !== utama) return 'Region "' + m[1] + '" tidak dikenal.';
+    if (!tg && !isUtamaTim) return 'Region "' + m[1] + '" tidak dikenal.';
     var atur = {};
     try { atur = JSON.parse(props.getProperty('BOT_TIM_GRUP') || '{}') || {}; } catch (e) {}
     atur[nm] = tg;
@@ -5261,8 +5334,9 @@ function botFilterSowKota_(words, km) {
     else rest.push(w);
   }
   if (rest.length) {
-    f.sow = BOT_SOW_ALIAS_[rest.join(' ')] || normSow_(rest.join(' ')) || normSow_(rest.join(''));
-    if (!f.sow) f.sisa = rest;
+    var restSow = !f.sow ? (BOT_SOW_ALIAS_[rest.join(' ')] || normSow_(rest.join(' ')) || normSow_(rest.join(''))) : '';
+    if (restSow) f.sow = restSow;
+    else f.sisa = rest;
   }
   return f;
 }
@@ -5527,7 +5601,7 @@ function logWaspangPhotoToSheet_(payload, folderUrl, saved, waOk) {
         'Link Foto Drive': f.url,
         'Link Folder Drive': folderUrl,
         'Catatan Lapangan': payload.notes || '',
-        'Status WhatsApp': waOk ? 'SENT_WA' : 'GAGAL_WA'
+        'Status WhatsApp': waOk === 'GRUP_OFF' ? 'GRUP_OFF' : (waOk ? 'SENT_WA' : 'GAGAL_WA')
       });
     });
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);

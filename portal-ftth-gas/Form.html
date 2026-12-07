@@ -1271,7 +1271,7 @@
   .bq-tpl-card:has(#bqTplUp[style*="display: none"]), .bq-tpl-card:has(#bqTplUp[style*="display:none"]) { display: none !important; }
   /* ---- Kerapian: kartu berdampingan sama tinggi, halaman bulat seperti mockup ---- */
   @media (min-width: 1200px) {
-    .ws-split, .adm-split, .rp-split, .boq-split, .atp-split { align-items: stretch !important; }
+    .ws-split, .adm-split, .rp-split, .boq-split { align-items: stretch !important; }
     .ws-split > .card, .rp-split > .card, .adm-split > .card { display: flex; flex-direction: column; }
     .ws-split > .card > .pager, .rp-split > .card > .pager { margin-top: auto; padding-top: 12px; }
     #masukCard > div:has(> #mkSave) { margin-top: auto !important; padding-top: 14px; }
@@ -1625,7 +1625,7 @@ function cocokCari(teks, q) {
   };
 
   /* ---------- 5. Panel proses lama ---------- */
-  var proc = null, procTimer = null, procT0 = 0;
+  var proc = null, procTimer = null, procCloseTimer = null, procT0 = 0;
   function procEl() {
     if (proc) return proc;
     proc = el('div'); proc.id = 'bmiProc'; proc.setAttribute('role', 'dialog'); proc.setAttribute('aria-live', 'polite');
@@ -1638,6 +1638,7 @@ function cocokCari(teks, q) {
   function q(s) { return procEl().querySelector(s); }
   BMI.process = {
     open: function (o) {
+      clearTimeout(procCloseTimer); procCloseTimer = null;
       o = o || {}; var p = procEl(), card = q('.bmi-pc');
       card.classList.remove('ok', 'err'); q('.bmi-pc-ic').innerHTML = '<span class="bmi-spin"></span>';
       q('.bmi-pc-t').textContent = o.title || 'Memproses...';
@@ -1657,20 +1658,22 @@ function cocokCari(teks, q) {
     percent: function (v) { var bar = q('.bmi-pc-bar'); bar.classList.add('det'); bar.querySelector('i').style.width = Math.max(0, Math.min(100, v)) + '%'; },
     done: function (title, msg, autoClose) {
       if (BMI._okBtn) BMI._okBtn();
-      clearInterval(procTimer); var card = q('.bmi-pc'); card.classList.add('ok');
+      clearInterval(procTimer); clearTimeout(procCloseTimer); procCloseTimer = null;
+      var card = q('.bmi-pc'); card.classList.add('ok');
       q('.bmi-pc-ic').innerHTML = ICON.ok; q('.bmi-pc-t').textContent = title || 'Selesai'; if (msg != null) q('.bmi-pc-m').textContent = msg;
       q('.bmi-pc-note').textContent = '';
       this.step(99);
-      if (autoClose === false) q('.bmi-pc-act').hidden = false; else setTimeout(function () { BMI.process.close(); }, autoClose || 1400);
+      if (autoClose === false) q('.bmi-pc-act').hidden = false; else procCloseTimer = setTimeout(function () { procCloseTimer = null; BMI.process.close(); }, autoClose || 1400);
     },
     fail: function (title, msg) {
-      clearInterval(procTimer); q('.bmi-pc').classList.add('err');
+      clearInterval(procTimer); clearTimeout(procCloseTimer); procCloseTimer = null;
+      q('.bmi-pc').classList.add('err');
       q('.bmi-pc-ic').innerHTML = ICON.err; q('.bmi-pc-t').textContent = title || 'Gagal'; if (msg != null) q('.bmi-pc-m').textContent = msg;
       q('.bmi-pc-note').textContent = '';
       Array.prototype.forEach.call(q('.bmi-steps').children, function (li) { if (li.className === 'doing') { li.className = 'fail'; li.querySelector('i').textContent = '✕'; } });
       q('.bmi-pc-act').hidden = false;
     },
-    close: function () { clearInterval(procTimer); if (proc) proc.classList.remove('on'); }
+    close: function () { clearInterval(procTimer); clearTimeout(procCloseTimer); procCloseTimer = null; if (proc) proc.classList.remove('on'); }
   };
 
   /* ---------- 5b. Dialog konfirmasi beranimasi ---------- */
@@ -5773,7 +5776,7 @@ function cocokCari(teks, q) {
 
     // ================= BA Pekerjaan - RPM (khusus kode RPM) =================
     var RPM_ABBR = { Cluster: 'CL', Subfeeder: 'SF', Uplink: 'UL', Hubfeeder: 'HF', Mainfeeder: 'MF', FWA: 'FWA' };
-    var rp = { inited: false, sites: [], photos: [], signM: null, signRpmPending: null, signRpmUrl: '', mandorSigns: [], mandorSignUrls: {}, mandorSignFetching: {}, hist: [], sending: false, judulAuto: true };
+    var rp = { inited: false, sites: [], photos: [], signM: null, signRpmPending: null, hasSign: false, signRpmUrl: '', mandorSigns: [], mandorSignUrls: {}, mandorSignFetching: {}, hist: [], sending: false, judulAuto: true };
 
     function rpStatus(cls, html) {
       var el = $('rpStatus');
@@ -5821,6 +5824,7 @@ function cocokCari(teks, q) {
           if (!$('rpRpm').value) $('rpRpm').value = st.rpm || '';
           if (!$('rpPm').value) $('rpPm').value = st.pm || '';
           if (!$('rpTanggal').value) $('rpTanggal').value = localYmd_();
+          rp.hasSign = !!res.hasSign;
           $('rpSignInfo').className = res.hasSign ? 'hint ok' : 'hint';
           $('rpSignInfo').textContent = res.hasSign ? 'Tanda tangan RPM sudah tersimpan dan dipakai otomatis. Unggah gambar baru untuk menggantinya.' : 'Belum ada tanda tangan RPM tersimpan (kolom tanda tangan di PDF dibiarkan kosong).';
           if (res.signRpmUrl) { rp.signRpmUrl = res.signRpmUrl; $('rpSignRpmPrev').src = res.signRpmUrl; $('rpSignRpmPrev').style.display = 'block'; }
@@ -5939,7 +5943,7 @@ function cocokCari(teks, q) {
         .withSuccessHandler(function () {
           b.disabled = false; b.textContent = 'Tersimpan ✓';
           setTimeout(function () { b.textContent = orig; }, 1600);
-          rp.signRpmUrl = sig.url; rp.signRpmPending = null; $('rpSignRpmFile').value = '';
+          rp.hasSign = true; rp.signRpmUrl = sig.url; rp.signRpmPending = null; $('rpSignRpmFile').value = '';
           $('rpSignRpmPrev').src = sig.url; $('rpSignRpmPrev').style.display = 'block';
           $('rpSignInfo').className = 'hint ok';
           $('rpSignInfo').textContent = 'Tanda tangan RPM tersimpan dan akan dipakai otomatis.';
@@ -5948,10 +5952,17 @@ function cocokCari(teks, q) {
         .rpmSaveSign(sig.b64, sig.mime);
     });
     $('rpSignRpmDel').addEventListener('click', function () {
+      if (!rp.hasSign && !rp.signRpmUrl) {
+        if (window.BMI) BMI.toast('Belum ada tanda tangan RPM tersimpan.', 'info');
+        else alert('Belum ada tanda tangan RPM tersimpan.');
+        return;
+      }
+      var b = this;
       var run = function () {
+        b.disabled = true;
         GSR
-          .withSuccessHandler(function () { $('rpSignInfo').className = 'hint'; $('rpSignInfo').textContent = 'Tanda tangan RPM dihapus.'; $('rpSignRpmPrev').style.display = 'none'; rp.signRpmUrl = ''; rp.signRpmPending = null; $('rpSignRpmFile').value = ''; if (window.BMI) BMI.toast('Tanda tangan RPM dihapus.', 'ok'); })
-          .withFailureHandler(function (err) { if (window.BMI) BMI.toast('Gagal menghapus: ' + err.message, 'err'); else alert('Gagal menghapus: ' + err.message); })
+          .withSuccessHandler(function () { b.disabled = false; rp.hasSign = false; $('rpSignInfo').className = 'hint'; $('rpSignInfo').textContent = 'Tanda tangan RPM dihapus.'; $('rpSignRpmPrev').style.display = 'none'; $('rpSignRpmPrev').removeAttribute('src'); rp.signRpmUrl = ''; rp.signRpmPending = null; $('rpSignRpmFile').value = ''; if (window.BMI) BMI.toast('Tanda tangan RPM dihapus.', 'ok'); })
+          .withFailureHandler(function (err) { b.disabled = false; if (window.BMI) BMI.toast('Gagal menghapus: ' + err.message, 'err'); else alert('Gagal menghapus: ' + err.message); })
           .rpmSaveSign('', '');
       };
       if (window.BMI && BMI.confirm) {
@@ -5967,6 +5978,7 @@ function cocokCari(teks, q) {
       var nm = $('rpMandor').value.trim(), k = rpNorm(nm), prev = $('rpSignMPrev');
       if (!k || !rpMandorHasSign()) { prev.style.display = 'none'; prev.removeAttribute('src'); return; }
       if (rp.mandorSignUrls[k]) { prev.src = rp.mandorSignUrls[k]; prev.style.display = 'block'; return; }
+      prev.style.display = 'none'; prev.removeAttribute('src');
       if (rp.mandorSignFetching[k]) return;
       rp.mandorSignFetching[k] = true;
       GSR
@@ -6004,10 +6016,15 @@ function cocokCari(teks, q) {
           rp.mandorSigns = rp.mandorSigns.filter(function (n) { return rpNorm(n) !== k; }).concat([nm]);
           rp.mandorSignUrls[k] = sig.url;
           rp.signM = null; $('rpSignMFile').value = '';
-          $('rpSignMPrev').src = sig.url; $('rpSignMPrev').style.display = 'block';
-          rpMandorInfo();
-          $('rpSignMInfo').className = 'hint ok';
-          $('rpSignMInfo').textContent = 'Tanda tangan ' + nm + ' tersimpan dan akan dipakai otomatis.';
+          if (rpNorm($('rpMandor').value) === k) {
+            $('rpSignMPrev').src = sig.url; $('rpSignMPrev').style.display = 'block';
+            rpMandorInfo();
+            $('rpSignMInfo').className = 'hint ok';
+            $('rpSignMInfo').textContent = 'Tanda tangan ' + nm + ' tersimpan dan akan dipakai otomatis.';
+          } else {
+            rpMandorInfo();
+            if (window.BMI) BMI.toast('Tanda tangan ' + nm + ' tersimpan.', 'ok');
+          }
         })
         .withFailureHandler(function (err) { b.disabled = false; b.textContent = orig; alert('Gagal menyimpan: ' + err.message); })
         .rpmSaveMandorSign(nm, sig.b64, sig.mime);

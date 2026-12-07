@@ -290,6 +290,7 @@ function savePolls() {
 }
 async function sendMenuPoll(chat, p) {
   const sent = await sock.sendMessage(chat, { poll: { name: String(p.name).slice(0, 255), values: p.values.slice(0, 12), selectableCount: 1 } });
+  if (sent && sent.key) saveSentBatch([sent.key], p.name || '');
   const secret = sent && sent.message && sent.message.messageContextInfo && sent.message.messageContextInfo.messageSecret;
   if (!secret) throw new Error('kunci polling tidak ada');
   polls[sent.key.id] = { s: Buffer.from(secret).toString('base64'), o: p.values.slice(0, 12), c: chat, t: Date.now() };
@@ -326,7 +327,8 @@ async function onVote(m, upd) {
   if (res.poll) await sendMenuPoll(chat, res.poll);
   if (!res.reply) { panel.petEvent(res.poll ? 'jawab' : 'diam'); return; }
   const siapa = m.pushName || from || 'Anggota';
-  await sock.sendMessage(chat, { text: '↪️ _' + siapa + ': ' + pilih[0] + '_\n\n' + res.reply });
+  const sentV = await sock.sendMessage(chat, { text: '↪️ _' + siapa + ': ' + pilih[0] + '_\n\n' + res.reply });
+  if (sentV && sentV.key) saveSentBatch([sentV.key], res.reply);
   panel.petEvent('jawab');
   log('Menu dijawab:', pilih[0], isGroup ? '(grup)' : '(pribadi ' + from + ')');
   panel.count('cmd'); panel.event('bot', 'Menu: ' + pilih[0].slice(0, 34));
@@ -359,7 +361,10 @@ async function onMessage(m) {
   if (Date.now() / 1000 - Number(m.messageTimestamp || 0) > 120) return;
   if (msg.pollUpdateMessage) return onVote(m, msg.pollUpdateMessage);
   if (!isActiveRole) {
-    if (!isGroup || /^[!\/]/.test(rawText)) log('Pesan dilewati (masih mode standby, menunggu server utama offline):', rawText.slice(0, 40));
+    if (rawText && (!isGroup || /^[!\/]/.test(rawText))) {
+      const safePreview = /^[!\/]?(?:iris\s+kunci|mandorkey)\b/i.test(rawText) ? '(perintah rahasia)' : rawText.slice(0, 40);
+      log('Pesan dilewati (masih mode standby, menunggu server utama offline):', safePreview);
+    }
     return;   // mode backup standby: tetap merekam cache, tidak membalas perintah
   }
   let text = String(msg.conversation || (msg.extendedTextMessage && msg.extendedTextMessage.text) || (doc && doc.caption) || '').trim();
@@ -397,15 +402,15 @@ async function onMessage(m) {
   if (isHapusPesan && ctx.stanzaId) {
     quotedId = String(ctx.stanzaId);
     const batchRec = sentBatches[quotedId];
+    const logHit = msgLog.find(x => x.id === quotedId);
     const me = sock.user || {}, aku = [me.id, me.lid].filter(Boolean).map(j => jidNormalizedUser(j));
-    quotedFromMe = !!batchRec || !!(ctx.participant && aku.includes(jidNormalizedUser(ctx.participant)));
+    quotedFromMe = !!batchRec || !!(logHit && logHit.fromMe) || !!(ctx.participant && aku.includes(jidNormalizedUser(ctx.participant)));
     let qm = ctx.quotedMessage || {};
     if (qm.ephemeralMessage && qm.ephemeralMessage.message) qm = qm.ephemeralMessage.message;
     if (qm.viewOnceMessage && qm.viewOnceMessage.message) qm = qm.viewOnceMessage.message;
     if (qm.viewOnceMessageV2 && qm.viewOnceMessageV2.message) qm = qm.viewOnceMessageV2.message;
     const qDoc = qm.documentMessage || (qm.documentWithCaptionMessage && qm.documentWithCaptionMessage.message && qm.documentWithCaptionMessage.message.documentMessage);
     quotedText = String(qm.conversation || (qm.extendedTextMessage && qm.extendedTextMessage.text) || (qm.imageMessage && qm.imageMessage.caption) || (qDoc && qDoc.caption) || (batchRec && batchRec.caption) || '').trim();
-    const logHit = msgLog.find(x => x.id === quotedId);
     quotedTime = (batchRec && batchRec.t) || (logHit && logHit.t) || 0;
   }
   let excel;
@@ -426,7 +431,8 @@ async function onMessage(m) {
   const apiRes = await api({
     action: 'WA_CMD', chat: isGroup ? 'group' : 'dm', from, fromName: m.pushName || '', jid: chat, grup: gk,
     text, excel, canPoll: true, sebut,
-    quotedId: quotedId || undefined, quotedText: quotedText || undefined, quotedTime: quotedTime || undefined
+    quotedId: quotedId || undefined, quotedText: quotedText || undefined, quotedTime: quotedTime || undefined,
+    quotedFromMe: (isHapusPesan && quotedId) ? quotedFromMe : undefined
   });
   let { reply, poll: menu, deleteQuoted } = apiRes;
   if (deleteQuoted && quotedId && !FAKE) {
@@ -448,7 +454,8 @@ async function onMessage(m) {
     panel.count('cmd'); panel.event('bot', 'Menu polling');
   }
   if (!reply) { panel.petEvent(menu ? 'jawab' : 'diam'); return; }
-  await sock.sendMessage(chat, { text: reply }, { quoted: m });
+  const sentR = await sock.sendMessage(chat, { text: reply }, { quoted: m });
+  if (sentR && sentR.key) saveSentBatch([sentR.key], reply);
   panel.petEvent('jawab');
   log('Perintah dijawab:', text.split(/\s+/)[0], isGroup ? '(grup)' : '(pribadi ' + from + ')');
   panel.count('cmd'); panel.event('bot', text.split(/\s+/).slice(0, 3).join(' ').slice(0, 40));
@@ -577,7 +584,8 @@ async function poll() {
 }
 
 // ---- Handler MCP terintegrasi (memakai koneksi Baileys & Apps Script yang sama) ----
-const MCP_MUTATE_RE = /\b(hapus|kirim|reset|kunci|mandorkey|setuju|batal|off|on|nyala|mati|kuota|model|urutan|pulihkan|backup\s+bersih)\b/i;
+// Allowlist ketat perintah BACA untuk MCP (cegah bypass perintah mutasi saat mcpAllowMutate !== true).
+const MCP_READ_ALLOW_RE = /^[!\/]?(?:status|rekap|progres|progress|mingguan|bulanan|stok|stokwh|ba|site|foto|izin|atp|rfs|mandor|tagihan|jadwal|belum|antrean|menu|bantuan|help|daftar|cek|info)(?:\s|$)|^[!\/]?iris\s+(?:status|tes|test|model|kuota|bantuan|help)(?:\s|$)|^[!\/]?iris\s+(?!(?:kunci|on|off|nyala|mati|sapa|stiker|perkenalan|kenalan|reset|urutan|hapus|kirim|setuju|batal)\b)\S+/i;
 async function resolveChatJid(target) {
   const raw = String(target || '').trim();
   if (!raw) throw new Error('Parameter chat wajib diisi.');
@@ -648,8 +656,8 @@ async function mcpCall(action, params = {}) {
   if (action === 'iris_cmd') {
     const cmdText = String(params.command || '').trim();
     if (!cmdText || cmdText.length > 500) throw new Error('Parameter command tidak valid.');
-    if (MCP_MUTATE_RE.test(cmdText) && curCfg.mcpAllowMutate !== true) {
-      throw new Error('Perintah ubah/kirim diblokir secara bawaan demi keamanan (set "mcpAllowMutate": true di config.json bila memang diinginkan).');
+    if (curCfg.mcpAllowMutate !== true && !MCP_READ_ALLOW_RE.test(cmdText)) {
+      throw new Error('Perintah di luar daftar baca (read-only) diblokir secara bawaan demi keamanan (set "mcpAllowMutate": true di config.json bila memang diinginkan).');
     }
     const fromOwner = String(curCfg.mcpOwner || curCfg.owner || '').replace(/\D/g, '');
     const res = await api({ action: 'WA_CMD', chat: 'dm', from: fromOwner, fromName: 'MCP', jid: '', grup: '', text: cmdText, canPoll: false });
