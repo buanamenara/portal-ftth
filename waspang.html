@@ -7031,28 +7031,39 @@ ${todayActivity}`;
           const img = new Image();
           img.onload = () => {
             try {
-              // Resolusi maksimal 1600px untuk menghemat bandwidth & memori tanpa mengurangi ketajaman
+              // Kompres semua foto ke JPEG hemat (maks. 1600px, kualitas 0.78) supaya upload multi-foto (25+ foto) tetap ringan & tajam.
               const maxDim = 1600;
+              const isJpeg = /image\/jpe?g/i.test(file.type || '') || /\.jpe?g$/i.test(file.name || '');
               let w = img.width;
               let h = img.height;
-              if (w > maxDim || h > maxDim) {
-                if (w > h) {
-                  h = Math.round((h * maxDim) / w);
-                  w = maxDim;
-                } else {
-                  w = Math.round((w * maxDim) / h);
-                  h = maxDim;
+              const needResize = (w > maxDim || h > maxDim);
+              const needReencode = needResize || !isJpeg || (file.size > 260 * 1024);
+              if (needReencode) {
+                if (needResize) {
+                  if (w > h) {
+                    h = Math.round((h * maxDim) / w);
+                    w = maxDim;
+                  } else {
+                    w = Math.round((w * maxDim) / h);
+                    h = maxDim;
+                  }
                 }
                 const canvas = document.createElement('canvas');
                 canvas.width = w;
                 canvas.height = h;
                 const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, w, h);
                 ctx.drawImage(img, 0, 0, w, h);
-                const compressed = canvas.toDataURL('image/jpeg', 0.82);
-                resolve({
-                  dataUrl: compressed,
-                  blob: dataURItoBlob(compressed) || file
-                });
+                const compressed = canvas.toDataURL('image/jpeg', 0.78);
+                if (!needResize && isJpeg && compressed.length >= rawDataUrl.length) {
+                  resolve({ dataUrl: rawDataUrl, blob: file });
+                } else {
+                  resolve({
+                    dataUrl: compressed,
+                    blob: dataURItoBlob(compressed) || file
+                  });
+                }
               } else {
                 resolve({
                   dataUrl: rawDataUrl,
@@ -7273,23 +7284,17 @@ ${todayActivity}`;
       const notes = document.getElementById('photoNotes') ? document.getElementById('photoNotes').value.trim() : '';
       const { path } = getPhotoTargetInfo(0);
       const progText = getManualPhotoProgress();
-      // Progress berangka (animasi loading BMI) di kotak status: "Mengunggah foto 2 dari 4..." + persen.
-      // Semua foto terkirim dalam satu permintaan, jadi persennya perkiraan dari ukuran foto dan berhenti di 90% sampai server menjawab.
-      let bmiSendT = 0, bmiSendBox = null, bmiSendLabel = '';
+      // Progress nyata per paket unggahan (auto-batching per maks. 3 foto / ~1,8 MB agar kuat hingga 25+ foto tanpa Failed to fetch).
+      let bmiSendBox = null;
       const bmiSendN = photoItems.length;
+      const setSendProgress = (pct, label) => {
+        btn.innerText = `⏳ ${label}`;
+        if (window.BMI && bmiSendBox) BMI.progress(bmiSendBox, Math.max(0, Math.min(100, Math.round(pct))), 100, label);
+      };
       if (window.BMI && statusBox) {
-        const bytes = photoItems.reduce((a, p) => a + (p.raw ? p.raw.length : 0), 0);
-        const est = Math.max(6, bytes / (150 * 1024));
-        const t0 = Date.now();
-        statusBox.innerHTML = '<div id="bmiSendProg"></div><div style="font-size:0.74rem; margin-top:8px;">Foto dikirim ke Google Drive &amp; grup WhatsApp. Mohon jangan menutup halaman ini.</div>';
+        statusBox.innerHTML = '<div id="bmiSendProg"></div><div style="font-size:0.74rem; margin-top:8px;">Foto diunggah bertahap ke Google Drive lalu dikirim serentak ke grup WhatsApp. Mohon jangan menutup halaman ini.</div>';
         bmiSendBox = document.getElementById('bmiSendProg');
-        const tick = () => {
-          const f = 1 - Math.exp(-((Date.now() - t0) / 1000) / est);
-          const k = Math.min(bmiSendN, Math.floor(f * bmiSendN) + 1);
-          BMI.progress(bmiSendBox, Math.round(f * 90), 100, bmiSendLabel || `Mengunggah foto ${k} dari ${bmiSendN}...`);
-        };
-        tick();
-        bmiSendT = setInterval(tick, 400);
+        setSendProgress(4, `Menyiapkan ${bmiSendN} foto...`);
       }
 
       const caption = 
@@ -7308,14 +7313,97 @@ ${todayActivity}`;
       let driveErrorMsg = "";
       let returnedFolderUrl = "";
 
-      // 1. Kirim ke Google Apps Script (Drive Folder + WhatsApp Server-side)
-      if (cfg.scriptUrl && cfg.scriptUrl.trim().length > 0) {
+      // Helper kirim JSON POST ke Apps Script dengan timeout.
+      const postGas = async (bodyObj, timeoutMs = 60000) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
         try {
-          btn.innerText = `⏳ Menyimpan ke Google Drive & Mengirim WhatsApp...`;
+          const r = await fetch(cfg.scriptUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(bodyObj),
+            signal: controller.signal
+          });
+          const resText = await r.text();
+          try { return JSON.parse(resText); }
+          catch (pe) { throw new Error("Respon Apps Script bukan JSON yang valid: " + resText.substring(0, 150)); }
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+
+      // Bagi foto menjadi paket kecil (maks. 3 foto & ~1,8 MB Base64 per paket) agar tidak pernah kena Failed to fetch.
+      const buildChunks = (items) => {
+        const MAX_FILES = 3, MAX_CHARS = 1800000;
+        const out = [];
+        let cur = [], curChars = 0;
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          const sz = (item.raw || '').length;
+          if (cur.length && (cur.length >= MAX_FILES || curChars + sz > MAX_CHARS)) {
+            out.push(cur);
+            cur = []; curChars = 0;
+          }
+          cur.push(item);
+          curChars += sz;
+        }
+        if (cur.length) out.push(cur);
+        return out;
+      };
+
+      // 1. Kirim bertahap ke Google Apps Script (Drive Folder per paket -> 1x Finalize WA & Sheet)
+      if (cfg.scriptUrl && cfg.scriptUrl.trim().length > 0) {
+        let stage = 'chunk';
+        try {
           const activeMainCat = document.getElementById('photoMainCategory') ? document.getElementById('photoMainCategory').value : 'Elektrik';
           const useFatCat = (activeMainCat === 'Elektrik' || activeMainCat === 'Pole view');
-          const payload = {
-            action: "UPLOAD_PHOTOS",
+          const chunks = buildChunks(photoItems);
+          let folderId = '';
+          let folderUrl = '';
+          const allSaved = [];
+          let uploadedCount = 0;
+
+          for (let ci = 0; ci < chunks.length; ci++) {
+            const ch = chunks[ci];
+            const fromN = uploadedCount + 1, toN = uploadedCount + ch.length;
+            const rangeLbl = fromN === toN ? `${fromN}` : `${fromN}-${toN}`;
+            const pctStart = 6 + (uploadedCount / bmiSendN) * 80;
+            setSendProgress(pctStart, `Mengunggah foto ${rangeLbl} dari ${bmiSendN} ke Drive...`);
+
+            let chRes = null, lastErr = null;
+            for (let att = 1; att <= 3; att++) {
+              try {
+                chRes = await postGas({
+                  action: 'UPLOAD_PHOTO_CHUNK',
+                  uploadId: uploadId,
+                  chunkIdx: ci,
+                  subPath: path,
+                  folderId: folderId,
+                  files: ch.map(p => ({ fileName: p.fileName, imageBase64: p.raw }))
+                }, 65000);
+                if (chRes && chRes.status === 'success') { lastErr = null; break; }
+                throw new Error((chRes && chRes.message) || 'Gagal mengunggah paket foto ke-' + (ci + 1));
+              } catch (err) {
+                lastErr = err;
+                if (String(err && err.message || '').indexOf('Respon Apps Script') === 0) break;
+                if (att < 3) {
+                  setSendProgress(pctStart, `Koneksi goyang di foto ${rangeLbl}, mencoba ulang (${att}/2)...`);
+                  await new Promise(r => setTimeout(r, att * 2500));
+                }
+              }
+            }
+            if (lastErr || !chRes || chRes.status !== 'success') throw (lastErr || new Error('Gagal mengunggah paket foto ke-' + (ci + 1)));
+            if (chRes.folderId) folderId = chRes.folderId;
+            if (chRes.folderUrl) folderUrl = chRes.folderUrl;
+            if (Array.isArray(chRes.saved)) chRes.saved.forEach(s => allSaved.push(s));
+            uploadedCount += ch.length;
+            setSendProgress(6 + (uploadedCount / bmiSendN) * 82, `${uploadedCount} dari ${bmiSendN} foto tersimpan di Drive...`);
+          }
+
+          stage = 'finalize';
+          setSendProgress(92, `Mencatat log & mengirim ${bmiSendN} foto ke WhatsApp...`);
+          const finJson = await postGas({
+            action: 'UPLOAD_PHOTOS_FINALIZE',
             uploadId: uploadId,
             tzOff: -new Date().getTimezoneOffset(),
             session: wsSid(),
@@ -7329,67 +7417,44 @@ ${todayActivity}`;
             elektrikType: (activeMainCat === 'Elektrik' && document.getElementById('photoElektrikType')) ? document.getElementById('photoElektrikType').value : '',
             lineName: getActivePhotoLine(),
             fatId: useFatCat ? ((document.getElementById('photoFatSelect') && document.getElementById('photoFatSelect').value !== '-') ? document.getElementById('photoFatSelect').value : `${currentFatLine}01`) : '',
-            files: photoItems.map(p => ({
-              fileName: p.fileName,
-              imageBase64: p.raw
-            }))
-          };
+            folderId: folderId,
+            folderUrl: folderUrl,
+            savedFiles: allSaved
+          }, 75000);
 
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 90000); // 90s timeout
-
-          const scriptRes = await fetch(cfg.scriptUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify(payload),
-            signal: controller.signal
-          });
-          clearTimeout(timer);
-
-          const resText = await scriptRes.text();
-          let scriptJson = null;
-          try {
-            scriptJson = JSON.parse(resText);
-          } catch(pe) {
-            console.error("Non-JSON response from Apps Script:", resText);
-            throw new Error("Respon Apps Script bukan JSON yang valid: " + resText.substring(0, 150));
-          }
-
-          if (scriptJson.status === 'success') {
+          if (finJson && finJson.status === 'success') {
             driveSuccess = true;
             sendSuccess = true;
-            waSent = scriptJson.waSent === true;
-            returnedFolderUrl = scriptJson.folderUrl || "";
+            waSent = finJson.waSent === true;
+            returnedFolderUrl = finJson.folderUrl || folderUrl || "";
           } else {
-            driveErrorMsg = scriptJson.message || "Gagal menyimpan ke Google Drive.";
-            console.error("Apps Script error:", driveErrorMsg);
+            driveErrorMsg = (finJson && finJson.message) || "Gagal menyelesaikan laporan foto.";
+            console.error("Apps Script finalize error:", driveErrorMsg);
           }
         } catch (scriptErr) {
           driveErrorMsg = scriptErr.message || String(scriptErr);
           console.error("Apps Script upload failed:", scriptErr);
-          // Koneksi putus ("Load failed", "Failed to fetch", timeout) sementara server bisa saja tetap selesai menyimpan:
-          // tanyakan hasilnya ke server beberapa kali sebelum menyatakan gagal.
           if (driveErrorMsg.indexOf('Respon Apps Script') !== 0) {
             networkLost = true;
-            for (let i = 0; i < 12 && !driveSuccess; i++) {
-              btn.innerText = `⏳ Koneksi terputus, mengecek apakah foto sudah masuk... (${i + 1}/12)`;
-              bmiSendLabel = `Koneksi terputus, mengecek apakah foto sudah masuk... (${i + 1}/12)`;
-              await new Promise(r => setTimeout(r, 5000));
-              try {
-                const st = await (await fetch(cfg.scriptUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                  body: JSON.stringify({ action: 'UPLOAD_STATUS', uploadId: uploadId }) })).json();
-                if (st && st.found && st.status === 'success') {
-                  driveSuccess = true; sendSuccess = true; waSent = st.waSent === true; returnedFolderUrl = st.folderUrl || "";
-                }
-              } catch (e2) { /* masih belum tersambung, coba lagi */ }
+            // Jika terputus tepat di tahap finalize, tanyakan statusnya ke server supaya tidak kirim dobel.
+            if (stage === 'finalize') {
+              for (let i = 0; i < 6 && !driveSuccess; i++) {
+                setSendProgress(94, `Koneksi terputus saat finalisasi, mengecek status... (${i + 1}/6)`);
+                await new Promise(r => setTimeout(r, 4000));
+                try {
+                  const st = await postGas({ action: 'UPLOAD_STATUS', uploadId: uploadId }, 20000);
+                  if (st && st.found && st.status === 'success') {
+                    driveSuccess = true; sendSuccess = true; waSent = st.waSent === true; returnedFolderUrl = st.folderUrl || "";
+                  }
+                } catch (e2) { /* coba lagi */ }
+              }
             }
           }
         }
       }
 
-      if (bmiSendT) {
-        clearInterval(bmiSendT);
-        if (driveSuccess && bmiSendBox) BMI.progress(bmiSendBox, 100, 100, `${bmiSendN} foto terkirim`);
+      if (driveSuccess && window.BMI && bmiSendBox) {
+        BMI.progress(bmiSendBox, 100, 100, `${bmiSendN} foto terkirim`);
       }
 
       // Notifikasi Transparan Jika Google Drive Gagal

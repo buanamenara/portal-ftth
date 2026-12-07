@@ -46,6 +46,12 @@ function doPost(e) {
       case 'UPLOAD_PHOTOS':
         result = uploadWaspangPhotos_(payload);
         break;
+      case 'UPLOAD_PHOTO_CHUNK':
+        result = uploadWaspangPhotoChunk_(payload);
+        break;
+      case 'UPLOAD_PHOTOS_FINALIZE':
+        result = finalizeWaspangPhotos_(payload);
+        break;
       case 'UPLOAD_STATUS':
         result = uploadStatus_(payload);
         break;
@@ -403,6 +409,90 @@ function uploadWaspangPhotos_(payload) {
   return res;
 }
 
+function uploadWaspangPhotoChunk_(payload) {
+  var files = payload.files || [];
+  if (!files.length) {
+    return { status: 'error', message: 'Tidak ada file pada paket ini.' };
+  }
+  var uid = String(payload.uploadId || '').replace(/[^\w-]/g, '').slice(0, 60);
+  var cidx = String(payload.chunkIdx == null ? '' : payload.chunkIdx).replace(/[^\w-]/g, '').slice(0, 16);
+  var cacheKey = (uid && cidx !== '') ? ('upch_' + uid + '_' + cidx) : '';
+  if (cacheKey) {
+    try {
+      var cached = CacheService.getScriptCache().get(cacheKey);
+      if (cached) return JSON.parse(cached);
+    } catch (e) {}
+  }
+
+  var targetFolder = null;
+  if (payload.folderId) {
+    try { targetFolder = DriveApp.getFolderById(String(payload.folderId)); } catch (e) { targetFolder = null; }
+  }
+  if (!targetFolder) {
+    var docRoot = DriveApp.getFolderById(CONFIG.DOKUMENTASI_FOLDER_ID);
+    targetFolder = getOrCreateFolderPath_(docRoot, payload.subPath);
+  }
+
+  var saved = [];
+  files.forEach(function (f) {
+    var raw = f.imageBase64 || '';
+    var m = raw.match(/^data:(image\/[a-zA-Z0-9.+-]+|application\/pdf);base64,(.*)$/);
+    var mime = m ? m[1] : 'image/jpeg';
+    var b64 = m ? m[2] : raw;
+    var blob = Utilities.newBlob(Utilities.base64Decode(b64), mime, f.fileName || (mime === 'application/pdf' ? 'dokumen.pdf' : 'foto.jpg'));
+    var file = targetFolder.createFile(blob);
+    saved.push({ id: file.getId(), name: file.getName(), url: file.getUrl() });
+  });
+
+  var res = { status: 'success', folderId: targetFolder.getId(), folderUrl: targetFolder.getUrl(), saved: saved };
+  if (cacheKey) {
+    try { CacheService.getScriptCache().put(cacheKey, JSON.stringify(res), 21600); } catch (e) {}
+  }
+  return res;
+}
+
+function finalizeWaspangPhotos_(payload) {
+  var prev = uploadStatus_(payload);
+  if (prev && prev.found && prev.status === 'success') return prev;
+
+  var list = payload.savedFiles || [];
+  if (!list.length) {
+    return { status: 'error', message: 'Daftar file hasil unggah kosong.' };
+  }
+  var folderUrl = String(payload.folderUrl || '');
+  if (!folderUrl && payload.folderId) {
+    try { folderUrl = DriveApp.getFolderById(String(payload.folderId)).getUrl(); } catch (e) {}
+  }
+  var usePc = waPcMode_();
+  var blobs = [], saved = [];
+  list.forEach(function (item) {
+    var fid = String(item.id || '').trim();
+    if (!fid) return;
+    var fObj = null;
+    if (!usePc) {
+      try { fObj = DriveApp.getFileById(fid); blobs.push(fObj.getBlob()); } catch (e) {}
+    }
+    saved.push({
+      name: String(item.name || 'foto.jpg'),
+      url: String(item.url || ('https://drive.google.com/file/d/' + fid + '/view')),
+      file: fObj || { getId: function () { return fid; } }
+    });
+  });
+  if (!saved.length) {
+    return { status: 'error', message: 'Tidak ada file valid untuk diselesaikan.' };
+  }
+
+  var caption = buildWaspangPhotoCaption_(payload);
+  var grupKey = botGrupSite_(payload.siteName, payload.sow);
+  var grupOff = botGrupMati_(grupKey);
+  var waOk = grupOff ? 'GRUP_OFF' : sendWaspangPhotosToWhatsApp_(blobs, saved, caption, grupKey);
+  logWaspangPhotoToSheet_(payload, folderUrl, saved, waOk);
+
+  var res = { status: 'success', folderUrl: folderUrl, count: saved.length, waSent: waOk === true, waStatus: waOk === 'GRUP_OFF' ? 'GRUP_OFF' : (waOk ? 'SENT_WA' : 'GAGAL_WA') };
+  uploadStatusSet_(payload.uploadId, res);
+  return res;
+}
+
 // HP bisa kehilangan koneksi ("Load failed" di iPhone) saat server masih menyimpan foto. Hasil upload disimpan 6 jam per
 // uploadId dari HP, lalu HP menanyakannya (UPLOAD_STATUS) supaya tidak menampilkan gagal / mengirim ulang foto yang sudah masuk.
 function uploadStatusSet_(id, res) {
@@ -613,12 +703,29 @@ function waEnqueue_(text, saved, grup) {
   try {
     if (botGrupMati_(grup || '')) return false;   // IRIS dimatikan di grup ini (data tetap aman di sheet & Drive)
     var now = Date.now();
-    var job = {
-      t: now, n: 0, last: 0, grup: grup || '',
-      text: waText_(text).slice(0, 6000),   // satu Script Property maksimal 9 KB
-      files: (saved || []).map(function (f) { return { id: f.file.getId(), name: f.name }; })
+    var cleanText = waText_(text).slice(0, 6000);   // satu Script Property maksimal 9 KB
+    var allFiles = (saved || []).map(function (f) { return { id: f.file.getId(), name: f.name }; });
+    var props = PropertiesService.getScriptProperties();
+    var rnd = Math.floor(Math.random() * 1e6);
+    var firstJob = { t: now, n: 0, last: 0, grup: grup || '', text: cleanText, files: allFiles };
+    if (JSON.stringify(firstJob).length <= 8500 || !allFiles.length) {
+      props.setProperty(WAQ_PREFIX_ + now + '_' + rnd, JSON.stringify(firstJob));
+      return true;
+    }
+    // Bila daftar file sangat banyak sehingga JSON > 8,5 KB, pecah aman per paket agar tidak kena batas 9 KB Script Property.
+    var part = [], partIdx = 0;
+    var flushPart = function () {
+      if (!part.length && partIdx > 0) return;
+      var job = { t: now + partIdx, n: 0, last: 0, grup: grup || '', text: partIdx === 0 ? cleanText : '', files: part };
+      props.setProperty(WAQ_PREFIX_ + (now + partIdx) + '_' + rnd + '_' + partIdx, JSON.stringify(job));
+      part = []; partIdx++;
     };
-    PropertiesService.getScriptProperties().setProperty(WAQ_PREFIX_ + now + '_' + Math.floor(Math.random() * 1e6), JSON.stringify(job));
+    allFiles.forEach(function (fi) {
+      var probe = { t: now + partIdx, n: 0, last: 0, grup: grup || '', text: partIdx === 0 ? cleanText : '', files: part.concat([fi]) };
+      if (part.length && JSON.stringify(probe).length > 8500) flushPart();
+      part.push(fi);
+    });
+    flushPart();
     return true;
   } catch (e) {
     console.error('WA antrean error: ' + e);
