@@ -10,7 +10,7 @@ $vbs  = Join-Path $root 'IRIS Gateway.vbs'
 $ico  = Join-Path $root 'app\assets\iris.ico'
 $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 function X([string]$s) { [System.Security.SecurityElement]::Escape($s) }
-function TaskXml([string]$desc, [string]$triggers, [string]$args) {
+function TaskXml([string]$desc, [string]$triggers, [string]$extraArgs) {
 @"
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -31,9 +31,9 @@ function TaskXml([string]$desc, [string]$triggers, [string]$args) {
     <RunOnlyIfIdle>false</RunOnlyIfIdle>
     <WakeToRun>false</WakeToRun>
     <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
-    <Priority>7</Priority>
+    <Priority>4</Priority>
   </Settings>
-  <Actions Context="Author"><Exec><Command>wscript.exe</Command><Arguments>$(X ('"' + $vbs + '"' + $args))</Arguments><WorkingDirectory>$(X $root)</WorkingDirectory></Exec></Actions>
+  <Actions Context="Author"><Exec><Command>wscript.exe</Command><Arguments>$(X ('"' + $vbs + '"' + $extraArgs))</Arguments><WorkingDirectory>$(X $root)</WorkingDirectory></Exec></Actions>
 </Task>
 "@
 }

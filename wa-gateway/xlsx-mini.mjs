@@ -51,10 +51,12 @@ export function readXlsx(buf, { maxCols = 40, maxRows = 1500, keep = null } = {}
     for (const r of s.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
       if (!r[2] || rows.length >= maxRows) continue;
       const vals = [];
+      let nextCol = 0;
       for (const c of r[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-        if (!c[2]) continue;
-        const col = colNum(attr(c[1], 'r'));
-        if (col < 0 || col >= maxCols) continue;
+        const ref = attr(c[1], 'r');
+        const col = ref ? colNum(ref) : nextCol;
+        nextCol = col >= 0 ? col + 1 : nextCol + 1;
+        if (!c[2] || col < 0 || col >= maxCols) continue;
         const t = attr(c[1], 't'), v = (c[2].match(/<v>([\s\S]*?)<\/v>/) || [])[1];
         let val;
         if (t === 's') val = shared[Number(v)] ?? '';
@@ -63,7 +65,7 @@ export function readXlsx(buf, { maxCols = 40, maxRows = 1500, keep = null } = {}
         else if (t === 'b') val = v === '1';
         else val = v === undefined || v === '' ? '' : Number(v);
         if (val === '' || val === null) continue;
-        if (typeof val === 'string') val = val.slice(0, 100);
+        if (typeof val === 'string') val = val.slice(0, 300);
         vals[col] = val;
       }
       if (!vals.length || (keep && !keep(vals))) continue;

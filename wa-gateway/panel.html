@@ -128,7 +128,7 @@ function btn(id, a, okMsg){ var b = $(id); if(!b) return; b.onclick = function()
 var TAG = { ok:'✓', err:'✕', bot:'Bot', re:'↻' };
 function viewMain(){
   return '<div class="card side"><div class="emb" id="emb"><img src="/emblem.png" alt="IRIS"></div><span id="pill"></span>' +
-    '<div class="mut small" id="poll"></div>' +
+    '<div class="mut small" id="poll"></div><div class="mut small" id="roleLine" style="margin-top:2px"></div>' +
     '<div class="btns" id="bRun"><button class="pri" id="bTest">Tes</button><button id="bRe">Sambung ulang</button><button class="ic" id="bRestart" title="Restart gateway (muat ulang program)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button><button class="stop ic" id="bStop" title="Stop gateway"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></button></div>' +
     '<div class="btns" id="bIdle" style="display:none"><button class="pri" id="bStart">Jalankan</button></div><button class="more" id="bMore" title="Menu">⋯</button></div>' +
     '<div class="main"><div class="stats">' +
@@ -173,6 +173,11 @@ function render(){
   $('emb').className = 'emb ' + (idle ? 'idle' : on ? 'on' : conn ? 'warn' : 'off');
   $('pill').innerHTML = idle ? '<span class="pill p-idle"><i></i>Berhenti</span>' : on ? '<span class="pill p-ok"><i></i>Tersambung</span>' : conn ? '<span class="pill p-warn"><i></i>Menyambung...</span>' : '<span class="pill p-bad"><i></i>Terputus</span>';
   $('poll').innerHTML = idle ? 'Laporan menunggu di portal' : S.lastPollErr && S.lastPoll > S.lastPollOk ? '<span class="badc">Antrean gagal diambil</span>' : 'Antrean dicek ' + ago(S.lastPollOk);
+  var rTxt = S.role === 'backup'
+    ? (S.active ? '<b class="gold">CADANGAN · AKTIF</b>' : 'CADANGAN · Standby')
+    : '<b class="okc">UTAMA</b>';
+  var peerTxt = S.peerId ? (' · ' + esc(S.peerId) + ': ' + (S.peerOnline ? '<span class="okc">online</span>' : '<span class="badc">offline</span>')) : '';
+  $('roleLine').innerHTML = rTxt + (S.instance ? ' (' + esc(S.instance) + ')' : '') + peerTxt;
   $('bRun').style.display = idle ? 'none' : ''; $('bIdle').style.display = idle ? '' : 'none';
   $('bTest').disabled = !on;
   $('vPend').textContent = S.pending; $('vSent').textContent = S.sent;

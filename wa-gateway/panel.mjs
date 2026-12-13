@@ -18,6 +18,7 @@ const st = {
   startedAt: Date.now(), wa: 'connecting', me: '', qr: '', qrSvg: '', pairCode: '', waSince: 0,
   lastPoll: 0, lastPollOk: 0, lastPollErr: '', pending: 0, paused: false,
   role: 'primary', instance: '', active: true, standby: false, primaryAgeSec: null,
+  peerRole: 'backup', peerId: '', peerAgeSec: null, peerOnline: false,
   day: DAY(), sent: 0, fail: 0, cmd: 0, restarts: 0, lastResume: 0,
   beats: {},   // menit (epoch/60000) -> 1 hidup, 0 mati; 24 jam terakhir (menit saat dihentikan tidak dicatat)
   events: [],  // { t, k: ok|err|bot|re, x }
@@ -29,7 +30,11 @@ const st = {
 let file = '', opts = {};
 
 function save() {
-  try { fs.writeFileSync(file, JSON.stringify({ day: st.day, sent: st.sent, fail: st.fail, cmd: st.cmd, restarts: st.restarts, paused: st.paused, beats: st.beats, events: st.events, sess: st.sess, pet: st.pet })); } catch (e) {}
+  try {
+    const tmp = file + '.tmp.' + process.pid;
+    fs.writeFileSync(tmp, JSON.stringify({ day: st.day, sent: st.sent, fail: st.fail, cmd: st.cmd, restarts: st.restarts, paused: st.paused, beats: st.beats, events: st.events, sess: st.sess, pet: st.pet }));
+    fs.renameSync(tmp, file);
+  } catch (e) {}
 }
 function rollDay() { if (st.day !== DAY()) { st.day = DAY(); st.sent = st.fail = st.cmd = 0; } }
 
@@ -54,6 +59,10 @@ export const panel = {
     if (info.active !== undefined) st.active = !!info.active;
     if (info.standby !== undefined) st.standby = !!info.standby;
     if (info.primaryAgeSec !== undefined) st.primaryAgeSec = info.primaryAgeSec;
+    if (info.peerRole !== undefined) st.peerRole = String(info.peerRole);
+    if (info.peerId !== undefined) st.peerId = String(info.peerId);
+    if (info.peerAgeSec !== undefined) st.peerAgeSec = info.peerAgeSec;
+    if (info.peerOnline !== undefined) st.peerOnline = !!info.peerOnline;
   },
   pulled(n) { st.lastPoll = st.lastPollOk = Date.now(); st.lastPollErr = ''; st.pending = n; },
   pullFailed(msg) { st.lastPoll = Date.now(); st.lastPollErr = String(msg).slice(0, 120); },
@@ -80,6 +89,7 @@ function snapshot() {
   return {
     wa: st.wa, me: st.me, qrSvg: st.qrSvg, pairCode: st.pairCode, waSince: st.waSince, paused: st.paused,
     role: st.role, instance: st.instance, active: st.active, standby: st.standby, primaryAgeSec: st.primaryAgeSec,
+    peerRole: st.peerRole, peerId: st.peerId, peerAgeSec: st.peerAgeSec, peerOnline: st.peerOnline,
     configured: opts.configured, config: opts.config,
     lastPoll: st.lastPoll, lastPollOk: st.lastPollOk, lastPollErr: st.lastPollErr, pending: st.pending, pollMs: opts.pollMs,
     sent: st.sent, fail: st.fail, cmd: st.cmd, restarts: st.restarts, lastResume: st.lastResume,

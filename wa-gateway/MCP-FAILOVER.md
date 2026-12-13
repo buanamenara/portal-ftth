@@ -61,13 +61,13 @@ Tidak perlu ubah apa-apa (`role` bawaan adalah `"primary"`). Opsional tambahkan 
    ```json
    "role": "backup",
    "instance": "backup-rumah",
-   "failoverTimeout": 90
+   "failoverTimeout": 180
    ```
 3. Jalankan `node gateway.mjs` lalu scan QR dari HP WhatsApp (sebagai Perangkat Tertaut ke-2).
 
 ### Cara Kerja Otomatis
 - Saat PC kantor menyala normal: perangkat cadangan tetap tersambung ke WA dalam mode **Standby** (diam, **tidak** mengambil antrean & **tidak** membalas `!` dobel).
-- Saat listrik kantor padam > **90 detik**: perangkat cadangan **otomatis mengambil alih**, langsung melayani antrean & perintah `!`, lalu mengirim notifikasi `⚡ Failover IRIS Aktif` ke WA pemilik.
+- Saat listrik kantor padam > **180 detik**: perangkat cadangan **otomatis mengambil alih**, langsung melayani antrean & perintah `!`, lalu mengirim notifikasi `⚡ Failover IRIS Aktif` ke WA pemilik.
 - Saat listrik kantor nyala lagi: PC kantor otomatis mengambil alih kembali, perangkat cadangan kembali ke **Standby**, dan pemilik menerima notifikasi `✅ Server Utama IRIS Pulih`.
 
 ### Tips Singkat HP Android Bekas (Termux, Gratis + Baterai Sendiri)

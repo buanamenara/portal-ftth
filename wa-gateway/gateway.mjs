@@ -13,6 +13,18 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 // Utamakan IPv4 untuk mencegah fetch failed / WA putus 408 pada jaringan seluler/Termux dengan IPv6 bermasalah.
 try { dns.setDefaultResultOrder('ipv4first'); } catch (e) {}
+// Cegah libsignal mencetak kunci privat/rootKey sesi Signal (Closing session: SessionEntry) ke gateway.log.
+const _origConsoleLog = console.log.bind(console);
+const _origConsoleInfo = console.info.bind(console);
+function _isSignalKeyNoise(args) {
+  if (!args || !args.length) return false;
+  const first = typeof args[0] === 'string' ? args[0] : '';
+  if (/^(?:Closing|Opening|Removing|Migrating)\s+session/i.test(first)) return true;
+  if (args.length > 1 && args[1] && typeof args[1] === 'object' && ('_chains' in args[1] || 'registrationId' in args[1] || 'currentRatchet' in args[1])) return true;
+  return false;
+}
+console.log = (...a) => { if (!_isSignalKeyNoise(a)) _origConsoleLog(...a); };
+console.info = (...a) => { if (!_isSignalKeyNoise(a)) _origConsoleInfo(...a); };
 import makeWASocket, { useMultiFileAuthState, fetchLatestBaileysVersion, DisconnectReason, Browsers, downloadMediaMessage, decryptPollVote, jidNormalizedUser } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
@@ -27,7 +39,7 @@ const DATA = process.env.IRIS_DATA ? path.resolve(process.env.IRIS_DATA)
 fs.mkdirSync(DATA, { recursive: true });
 const CFG_FILE = path.join(DATA, 'config.json');
 let CFG = {};
-try { CFG = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')); } catch (e) {}
+try { CFG = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8').replace(/^\uFEFF/, '')); } catch (e) {}
 const POLL_MS = Math.max(5, Number(CFG.pollSeconds) || 15) * 1000;
 const log = (...a) => { console.log(new Date().toLocaleString('id-ID'), '-', ...a); };
 const FAKE = process.env.IRIS_FAKE_WA === '1';   // uji tampilan tanpa WhatsApp (tidak mengirim apa pun)
@@ -36,13 +48,20 @@ let sock = null, ready = false, groupJid = null, activeSince = Date.now();
 const configured = !!(CFG.url && CFG.secret && CFG.group);
 const ROLE = String(process.env.IRIS_ROLE || CFG.role || 'primary').toLowerCase() === 'backup' ? 'backup' : 'primary';
 const INSTANCE = String(process.env.IRIS_INSTANCE || CFG.instance || os.hostname() || ROLE).replace(/[^\w.-]/g, '').slice(0, 32) || ROLE;
-const FAILOVER_SEC = Math.max(30, Math.min(600, Number(process.env.IRIS_FAILOVER_TIMEOUT || CFG.failoverTimeout) || 90));
+const FAILOVER_SEC = Math.max(30, Math.min(600, Number(process.env.IRIS_FAILOVER_TIMEOUT || CFG.failoverTimeout) || 180));
 let isActiveRole = ROLE !== 'backup';   // primary langsung aktif; backup diam di mode standby sampai primary offline > FAILOVER_SEC
 let primaryAgeSec = null;
+let peerInfo = { peerRole: ROLE === 'backup' ? 'primary' : 'backup', peerId: '', peerAgeSec: null, peerOnline: false };
 const paused = () => panel.state().paused;   // tombol Stop di panel: WhatsApp diputus, antrean tidak diambil (bertahan walau restart)
+// Tulis file JSON/teks secara atomik (.tmp -> rename) agar tidak korup bila listrik padam mendadak.
+function writeAtomic(filePath, content) {
+  const tmp = filePath + '.tmp.' + process.pid;
+  fs.writeFileSync(tmp, content);
+  fs.renameSync(tmp, filePath);
+}
 // config.json dibaca ulang tiap kali, supaya isian lain (mis. panelPass yang dihapus manual) tidak tertimpa.
-const readCfg = () => { try { return JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')); } catch (e) { return {}; } };
-const writeCfg = (c) => fs.writeFileSync(CFG_FILE, JSON.stringify(c, null, 2));
+const readCfg = () => { try { return JSON.parse(fs.readFileSync(CFG_FILE, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { return {}; } };
+const writeCfg = (c) => writeAtomic(CFG_FILE, JSON.stringify(c, null, 2));
 
 // ---- Cache pesan lokal ringan untuk MCP (DATA/messages.jsonl, maks 1.500 pesan terakhir) ----
 const MSG_FILE = path.join(DATA, 'messages.jsonl');
@@ -50,6 +69,7 @@ const MSG_MAX = 1500;
 const msgLog = [];
 const chatMeta = {};   // jid -> { name, isGroup, lastAt }
 let msgAppends = 0;
+const msgIdSeen = new Set();
 try {
   if (fs.existsSync(MSG_FILE)) {
     const lines = fs.readFileSync(MSG_FILE, 'utf8').split('\n').filter(Boolean).slice(-MSG_MAX);
@@ -57,8 +77,12 @@ try {
       try {
         const rec = JSON.parse(ln);
         if (rec && rec.chat && rec.text) {
+          if (rec.id && msgIdSeen.has(rec.id)) continue;
+          if (rec.id) msgIdSeen.add(rec.id);
           msgLog.push(rec);
-          chatMeta[rec.chat] = { name: rec.chatName || (chatMeta[rec.chat] && chatMeta[rec.chat].name) || rec.chat, isGroup: !!rec.isGroup, lastAt: Math.max(rec.t || 0, (chatMeta[rec.chat] && chatMeta[rec.chat].lastAt) || 0) };
+          const prevName = chatMeta[rec.chat] && chatMeta[rec.chat].name;
+          const candidateName = rec.chatName && rec.chatName !== rec.chat ? rec.chatName : '';
+          chatMeta[rec.chat] = { name: candidateName || prevName || rec.chat, isGroup: !!rec.isGroup, lastAt: Math.max(rec.t || 0, (chatMeta[rec.chat] && chatMeta[rec.chat].lastAt) || 0) };
         }
       } catch (e) {}
     }
@@ -66,11 +90,23 @@ try {
 } catch (e) {}
 function recordMsg(rec) {
   if (!rec || !rec.chat || !rec.text) return;
+  const id = String(rec.id || '');
+  if (id && msgIdSeen.has(id)) return;
+  if (id) {
+    msgIdSeen.add(id);
+    if (msgIdSeen.size > MSG_MAX * 2) {
+      const keep = msgLog.slice(-MSG_MAX).map(x => x.id).filter(Boolean);
+      msgIdSeen.clear();
+      for (const x of keep) msgIdSeen.add(x);
+      msgIdSeen.add(id);
+    }
+  }
+  const metaName = chatMeta[rec.chat] && chatMeta[rec.chat].name && chatMeta[rec.chat].name !== rec.chat ? chatMeta[rec.chat].name : '';
   const clean = {
-    id: String(rec.id || ''),
+    id,
     t: Number(rec.t) || Date.now(),
     chat: String(rec.chat),
-    chatName: String(rec.chatName || (chatMeta[rec.chat] && chatMeta[rec.chat].name) || '').slice(0, 120),
+    chatName: String((rec.chatName && rec.chatName !== rec.chat ? rec.chatName : '') || metaName || '').slice(0, 120),
     from: String(rec.from || ''),
     fromName: String(rec.fromName || '').slice(0, 80),
     fromMe: !!rec.fromMe,
@@ -80,12 +116,12 @@ function recordMsg(rec) {
   msgLog.push(clean);
   if (msgLog.length > MSG_MAX) msgLog.splice(0, msgLog.length - MSG_MAX);
   const prev = chatMeta[clean.chat] || {};
-  chatMeta[clean.chat] = { name: clean.chatName || prev.name || clean.chat, isGroup: clean.isGroup, lastAt: Math.max(clean.t, prev.lastAt || 0) };
+  chatMeta[clean.chat] = { name: clean.chatName || (prev.name !== clean.chat ? prev.name : '') || clean.chat, isGroup: clean.isGroup, lastAt: Math.max(clean.t, prev.lastAt || 0) };
   try {
     fs.appendFileSync(MSG_FILE, JSON.stringify(clean) + '\n');
     if (++msgAppends >= 400) {
       msgAppends = 0;
-      fs.writeFileSync(MSG_FILE, msgLog.map(x => JSON.stringify(x)).join('\n') + '\n');
+      writeAtomic(MSG_FILE, msgLog.map(x => JSON.stringify(x)).join('\n') + '\n');
     }
   } catch (e) {}
 }
@@ -107,26 +143,41 @@ async function listKnownGroups(force = false) {
 
 // Ambil versi WhatsApp Web terbaru langsung dari web.whatsapp.com/sw.js (mencegah error 405 saat baileys-version.json di GitHub usang).
 async function getWaVersion() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
   try {
     const r = await fetch('https://web.whatsapp.com/sw.js', {
-      headers: { 'sec-fetch-site': 'none', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' }
+      headers: { 'sec-fetch-site': 'none', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' },
+      signal: ctrl.signal
     });
     if (r.ok) {
       const t = await r.text();
       const m = /client_revision[^0-9]+(\d{6,})/.exec(t);
       if (m) return [2, 3000, Number(m[1])];
     }
-  } catch (e) { log('Gagal cek sw.js WA Web:', e.message); }
+  } catch (e) { log('Gagal cek sw.js WA Web:', e.name === 'AbortError' ? 'timeout' : e.message); }
+  finally { clearTimeout(timer); }
   try {
     const { version } = await fetchLatestBaileysVersion();
     if (Array.isArray(version) && version.length === 3) return version;
   } catch (e) { log('Gagal cek baileys-version.json:', e.message); }
-  return [2, 3000, 1056665813];
+  return [2, 3000, 1058830643];
+}
+
+let connecting = false, reconnectTimer = null, reconnectDelayMs = 5000;
+function scheduleConnect(ms) {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  const wait = ms != null ? ms : reconnectDelayMs;
+  if (ms == null) reconnectDelayMs = Math.min(60000, Math.round(reconnectDelayMs * 1.8));
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; connect().catch(e => log('Gagal menyambung:', e.message)); }, wait);
 }
 
 async function connect() {
   if (paused()) { ready = false; panel.wa('paused'); return; }
   if (FAKE) { ready = true; panel.wa('open', { me: '62800000000 (uji)' }); return; }
+  if (connecting) return;
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  connecting = true;
   panel.wa('connecting');
   let state, saveCreds, version;
   try {
@@ -134,23 +185,27 @@ async function connect() {
     version = await getWaVersion();
     log('Versi WA Web:', version.join('.'));
   } catch (e) {
-    log('Gagal menyiapkan sambungan WA:', e.message, '- dicoba ulang 5 detik lagi.');
-    setTimeout(connect, 5000);
+    connecting = false;
+    log('Gagal menyiapkan sambungan WA:', e.message, '- dicoba ulang', Math.round(reconnectDelayMs / 1000), 'detik lagi.');
+    scheduleConnect();
     return;
   }
-  sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: Browsers.windows('Portal Waspang'), keepAliveIntervalMs: 25000 });
-  sock.ev.on('creds.update', saveCreds);
-  sock.ev.on('messages.upsert', ({ messages, type }) => {
-    if (type !== 'notify') return;
+  const curSock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: Browsers.windows('Portal Waspang'), keepAliveIntervalMs: 25000 });
+  sock = curSock;
+  connecting = false;
+  curSock.ev.on('creds.update', saveCreds);
+  curSock.ev.on('messages.upsert', ({ messages, type }) => {
+    if (curSock !== sock || type !== 'notify') return;
     for (const m of messages) cmdQueue = cmdQueue.then(() => onMessage(m)).catch(e => log('Perintah gagal:', e.message));
   });
   let pairingAsked = false;
-  sock.ev.on('connection.update', async (u) => {
+  curSock.ev.on('connection.update', async (u) => {
+    if (curSock !== sock) return;
     if (u.qr) {
       if (CFG.pairPhone && !pairingAsked) {
         // Tautkan dengan nomor: di HP buka WhatsApp > Perangkat tertaut > Tautkan perangkat > Tautkan dengan nomor telepon.
         pairingAsked = true;
-        try { const kode = await sock.requestPairingCode(String(CFG.pairPhone).replace(/\D/g, '')); log('KODE TAUTAN:', kode); panel.wa('qr', { pairCode: kode }); }
+        try { const kode = await curSock.requestPairingCode(String(CFG.pairPhone).replace(/\D/g, '')); log('KODE TAUTAN:', kode); panel.wa('qr', { pairCode: kode }); }
         catch (e) { log('Kode tautan gagal, pakai QR di bawah:', e.message); }
       }
       if (!CFG.pairPhone) {
@@ -161,11 +216,13 @@ async function connect() {
     }
     if (u.connection === 'open') {
       ready = true;
+      reconnectDelayMs = 5000;
       groupJid = null;
-      log('Tersambung ke WhatsApp sebagai', sock.user && sock.user.id);
-      panel.wa('open', { me: sock.user && String(sock.user.id).split(':')[0].split('@')[0] });
+      groupCheckAt = 0;
+      log('Tersambung ke WhatsApp sebagai', curSock.user && curSock.user.id);
+      panel.wa('open', { me: curSock.user && String(curSock.user.id).split(':')[0].split('@')[0] });
       panel.event('ok', 'WhatsApp tersambung');
-      // Langsung cek status primary/antrean begitu tersambung (agar backup tidak menunggu 1 siklus penuh 60 detik di standby).
+      // Langsung cek status primary/antrean begitu tersambung (agar backup tidak menunggu 1 siklus penuh di standby).
       setTimeout(() => { poll().catch(() => {}); }, 1500);
     }
     if (u.connection === 'close') {
@@ -177,7 +234,7 @@ async function connect() {
         log('Sambungan diambil alih gateway lain dengan tautan yang sama. Dicoba lagi 60 detik lagi.');
         panel.event('err', 'Dipakai gateway lain (tutup gateway lama)');
         panel.wa('connecting');
-        setTimeout(connect, 60000);
+        scheduleConnect(60000);
         return;
       }
       if (code === DisconnectReason.loggedOut) {
@@ -185,12 +242,12 @@ async function connect() {
         log('Perangkat dikeluarkan dari WhatsApp. Menyiapkan QR untuk menautkan ulang...');
         panel.event('err', 'Dilepas dari WhatsApp, tautkan ulang');
         fs.rmSync(path.join(DATA, 'auth'), { recursive: true, force: true });
-        setTimeout(connect, 2000);
+        scheduleConnect(2000);
         return;
       }
-      log('Sambungan WhatsApp putus (' + code + '), menyambung ulang...');
+      log('Sambungan WhatsApp putus (' + code + '), menyambung ulang dalam ' + Math.round(reconnectDelayMs / 1000) + ' dtk...');
       panel.wa('connecting');
-      setTimeout(connect, 5000);
+      scheduleConnect();
     }
   });
 }
@@ -201,6 +258,9 @@ async function targetJid() {
   const want = String(CFG.group).trim();
   if (/@g\.us$/.test(want)) return (groupJid = want);
   const groups = await sock.groupFetchAllParticipating();
+  for (const g of Object.values(groups || {})) {
+    if (g && g.id && g.subject) chatMeta[g.id] = { name: String(g.subject), isGroup: true, lastAt: (chatMeta[g.id] && chatMeta[g.id].lastAt) || 0 };
+  }
   const hit = Object.values(groups).find(g => String(g.subject || '').trim().toLowerCase() === want.toLowerCase());
   if (!hit) throw new Error('Grup "' + want + '" tidak ditemukan di nomor ini.');
   log('Grup tujuan:', hit.subject, hit.id);
@@ -222,6 +282,9 @@ async function regionJid(key) {
   if (/@g\.us$/.test(want)) return (regionJids[key] = want);
   if (Date.now() - regionMissAt < 5 * 60000) return null;   // baru saja dicari dan tidak ada: jangan minta daftar grup terus-menerus
   const groups = await sock.groupFetchAllParticipating();
+  for (const g of Object.values(groups || {})) {
+    if (g && g.id && g.subject) chatMeta[g.id] = { name: String(g.subject), isGroup: true, lastAt: (chatMeta[g.id] && chatMeta[g.id].lastAt) || 0 };
+  }
   for (const k of Object.keys(regionNames)) {
     const w = String(regionNames[k] || '').trim().toLowerCase();
     const hit = Object.values(groups).find(g => String(g.subject || '').trim().toLowerCase() === w);
@@ -253,17 +316,28 @@ async function groupKeyOf(chat) {
   return null;
 }
 
-async function api(body) {
-  const res = await fetch(CFG.url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(Object.assign({ secret: CFG.secret }, body))
-  });
-  const text = await res.text();
-  let json;
-  try { json = JSON.parse(text); } catch (e) { throw new Error('Jawaban Apps Script bukan JSON: ' + text.slice(0, 120)); }
-  if (json.status !== 'success') throw new Error(json.message || 'Apps Script menolak permintaan.');
-  return json;
+async function api(body, timeoutMs) {
+  const waitMs = timeoutMs || (body && (body.action === 'WA_CMD' || body.action === 'WA_FILE') ? 60000 : 30000);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), waitMs);
+  try {
+    const res = await fetch(CFG.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ secret: CFG.secret }, body)),
+      signal: ctrl.signal
+    });
+    const text = await res.text();
+    let json;
+    try { json = JSON.parse(text); } catch (e) { throw new Error('Jawaban Apps Script bukan JSON: ' + text.slice(0, 120)); }
+    if (json.status !== 'success') throw new Error(json.message || 'Apps Script menolak permintaan.');
+    return json;
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('Timeout hubungi Apps Script (' + Math.round(waitMs / 1000) + ' dtk)');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // Nomor pengirim (628...) dari JID; akun yang tampil sebagai @lid dicari nomornya lewat peta LID Baileys.
@@ -286,7 +360,7 @@ const votesSeen = new Set();
 function savePolls() {
   const ids = Object.keys(polls).sort((a, b) => polls[b].t - polls[a].t);
   for (const id of ids.slice(60)) delete polls[id];   // simpan 60 polling terakhir
-  try { fs.writeFileSync(POLL_FILE, JSON.stringify(polls)); } catch (e) {}
+  try { writeAtomic(POLL_FILE, JSON.stringify(polls)); } catch (e) {}
 }
 async function sendMenuPoll(chat, p) {
   const sent = await sock.sendMessage(chat, { poll: { name: String(p.name).slice(0, 255), values: p.values.slice(0, 12), selectableCount: 1 } });
@@ -323,7 +397,7 @@ async function onVote(m, upd) {
   if (!pilih.length) return;   // pilihan dibatalkan
   const from = isGroup ? await phoneOf(k.participant, k.participantAlt) : await phoneOf(chat, k.remoteJidAlt);
   panel.petEvent('dengar');
-  const res = await api({ action: 'WA_CMD', chat: isGroup ? 'group' : 'dm', from, fromName: m.pushName || '', jid: chat, grup: gk, text: (isGroup ? '!' : '') + 'pilih ' + pilih[0], canPoll: true });
+  const res = await api({ action: 'WA_CMD', chat: isGroup ? 'group' : 'dm', from, fromName: m.pushName || '', jid: chat, grup: gk, text: (isGroup ? '!' : '') + 'pilih ' + pilih[0], canPoll: true, msgId: k.id || undefined, role: ROLE, instance: INSTANCE });
   if (res.poll) await sendMenuPoll(chat, res.poll);
   if (!res.reply) { panel.petEvent(res.poll ? 'jawab' : 'diam'); return; }
   const siapa = m.pushName || from || 'Anggota';
@@ -341,7 +415,7 @@ async function onMessage(m) {
   if (!m.message || chat === 'status@broadcast' || /@newsletter$|@broadcast$/.test(chat)) return;
   const msg = m.message.ephemeralMessage ? m.message.ephemeralMessage.message : m.message;
   const isGroup = /@g\.us$/.test(chat);
-  const doc = msg.documentMessage || (msg.documentWithCaptionMessage && msg.documentWithCaptionMessage.message.documentMessage);
+  const doc = msg.documentMessage || (msg.documentWithCaptionMessage && msg.documentWithCaptionMessage.message && msg.documentWithCaptionMessage.message.documentMessage);
   const img = msg.imageMessage;
   const rawText = String(msg.conversation || (msg.extendedTextMessage && msg.extendedTextMessage.text) || (doc && doc.caption) || (img && img.caption) || '').trim();
   const tsMs = Number(m.messageTimestamp || 0) ? Number(m.messageTimestamp) * 1000 : Date.now();
@@ -430,7 +504,7 @@ async function onMessage(m) {
   panel.petEvent('dengar');
   const apiRes = await api({
     action: 'WA_CMD', chat: isGroup ? 'group' : 'dm', from, fromName: m.pushName || '', jid: chat, grup: gk,
-    text, excel, canPoll: true, sebut,
+    text, excel, canPoll: true, sebut, msgId: k.id || undefined, role: ROLE, instance: INSTANCE,
     quotedId: quotedId || undefined, quotedText: quotedText || undefined, quotedTime: quotedTime || undefined,
     quotedFromMe: (isHapusPesan && quotedId) ? quotedFromMe : undefined
   });
@@ -475,7 +549,7 @@ function saveSentBatch(keys, caption) {
     ids.sort((a, b) => (sentBatches[b].t || 0) - (sentBatches[a].t || 0));
     for (const id of ids.slice(300)) delete sentBatches[id];
   }
-  try { fs.writeFileSync(BATCH_FILE, JSON.stringify(sentBatches)); } catch (e) {}
+  try { writeAtomic(BATCH_FILE, JSON.stringify(sentBatches)); } catch (e) {}
 }
 
 // Tag anggota grup: Apps Script menulis "@628..." di teks dan nomornya di mentions. Grup yang memakai LID butuh
@@ -496,6 +570,8 @@ async function withMentions(text, nums) {
   return mentions.length ? { text, mentions } : { text };
 }
 
+// Lacak file ID yang sudah terkirim per job.key agar retry setelah error parsial tidak men-spam ulang foto sebelumnya.
+const sentJobFiles = new Map();
 // Satu laporan: teks saja, atau file (foto/PDF) dengan keterangan pada file pertama.
 async function sendJob(job) {
   if (FAKE) return;
@@ -514,22 +590,35 @@ async function sendJob(job) {
     saveSentBatch(sentKeys, job.text || '');
     return;
   }
+  const doneSet = sentJobFiles.get(job.key) || new Set();
+  sentJobFiles.set(job.key, doneSet);
+  if (sentJobFiles.size > 100) sentJobFiles.delete(sentJobFiles.keys().next().value);
+  let captionSent = doneSet.size > 0;
   for (let i = 0; i < files.length; i++) {
-    const f = await api({ action: 'WA_FILE', key: job.key, id: files[i].id });
+    const fid = files[i].id;
+    if (doneSet.has(fid)) continue;
+    const f = await api({ action: 'WA_FILE', key: job.key, id: fid });
     const buf = Buffer.from(f.base64, 'base64');
-    const caption = i === 0 ? (job.text || '') : '';
+    const rawCaption = !captionSent ? (job.text || '') : '';
+    const capObj = rawCaption ? await withMentions(rawCaption, job.mentions) : { text: '', mentions: undefined };
     let sent;
     // Stiker IRIS (.webp): stiker tidak punya keterangan, jadi teks (bila ada) dikirim dulu sebagai pesan biasa.
     if (files[i].stiker || f.mime === 'image/webp' || /\.webp$/i.test(f.name || '')) {
-      if (caption) {
-        const sc = await sock.sendMessage(jid, await withMentions(caption, job.mentions));
+      if (rawCaption) {
+        const sc = await sock.sendMessage(jid, capObj);
         if (sc && sc.key) sentKeys.push(sc.key);
       }
       sent = await sock.sendMessage(jid, { sticker: buf });
-    } else if (/^image\//.test(f.mime)) sent = await sock.sendMessage(jid, { image: buf, caption });
-    else sent = await sock.sendMessage(jid, { document: buf, mimetype: f.mime, fileName: f.name, caption });
+    } else if (/^image\//.test(f.mime)) {
+      sent = await sock.sendMessage(jid, capObj.mentions ? { image: buf, caption: capObj.text, mentions: capObj.mentions } : { image: buf, caption: capObj.text });
+    } else {
+      sent = await sock.sendMessage(jid, capObj.mentions ? { document: buf, mimetype: f.mime, fileName: f.name, caption: capObj.text, mentions: capObj.mentions } : { document: buf, mimetype: f.mime, fileName: f.name, caption: capObj.text });
+    }
+    captionSent = true;
+    doneSet.add(fid);
     if (sent && sent.key) sentKeys.push(sent.key);
   }
+  sentJobFiles.delete(job.key);
   saveSentBatch(sentKeys, job.text || '');
 }
 
@@ -542,6 +631,12 @@ async function poll() {
     const { jobs, grup, grupUtama } = res;
     const nextActive = res.active !== false;
     primaryAgeSec = res.primaryAgeSec !== undefined ? res.primaryAgeSec : null;
+    peerInfo = {
+      peerRole: res.peerRole || (ROLE === 'backup' ? 'primary' : 'backup'),
+      peerId: res.peerId || '',
+      peerAgeSec: res.peerAgeSec !== undefined ? res.peerAgeSec : null,
+      peerOnline: !!res.peerOnline
+    };
     if (nextActive !== isActiveRole) {
       isActiveRole = nextActive;
       if (ROLE === 'backup') {
@@ -554,7 +649,7 @@ async function poll() {
         }
       }
     }
-    panel.failover({ role: ROLE, instance: INSTANCE, active: isActiveRole, standby: !isActiveRole, primaryAgeSec });
+    panel.failover(Object.assign({ role: ROLE, instance: INSTANCE, active: isActiveRole, standby: !isActiveRole, primaryAgeSec }, peerInfo));
     setRegionGroups(grup);
     if (grupUtama) mainRegionName = String(grupUtama);
     await checkGroups();
@@ -607,6 +702,7 @@ async function mcpCall(action, params = {}) {
     return {
       wa: s.wa, ready, me: s.me, paused: s.paused,
       role: ROLE, instance: INSTANCE, active: isActiveRole, standby: !isActiveRole, primaryAgeSec,
+      peerRole: peerInfo.peerRole, peerId: peerInfo.peerId, peerAgeSec: peerInfo.peerAgeSec, peerOnline: peerInfo.peerOnline,
       failoverTimeout: FAILOVER_SEC, groups: groupStatus(),
       mcpAllowSend: curCfg.mcpAllowSend === true,
       cachedMessages: msgLog.length, sentToday: s.sent, cmdToday: s.cmd, pending: s.pending,
@@ -660,7 +756,7 @@ async function mcpCall(action, params = {}) {
       throw new Error('Perintah di luar daftar baca (read-only) diblokir secara bawaan demi keamanan (set "mcpAllowMutate": true di config.json bila memang diinginkan).');
     }
     const fromOwner = String(curCfg.mcpOwner || curCfg.owner || '').replace(/\D/g, '');
-    const res = await api({ action: 'WA_CMD', chat: 'dm', from: fromOwner, fromName: 'MCP', jid: '', grup: '', text: cmdText, canPoll: false });
+    const res = await api({ action: 'WA_CMD', chat: 'dm', from: fromOwner, fromName: 'MCP', jid: '', grup: '', text: cmdText, canPoll: false, mcp: true, role: ROLE, instance: INSTANCE });
     return { reply: res.reply || '(tidak ada balasan)' };
   }
   if (action === 'send_message') {
@@ -720,7 +816,7 @@ await startPanel({
     if (!FAKE) await sock.sendMessage(await targetJid(), { text: '✅ Tes IRIS Gateway · ' + new Date().toLocaleString('id-ID') });
     panel.event('ok', 'Pesan tes terkirim');
   },
-  reconnect: () => { panel.event('re', 'Sambung ulang manual'); try { sock && sock.end(new Error('sambung ulang')); } catch (e) { setTimeout(connect, 1000); } },
+  reconnect: () => { panel.event('re', 'Sambung ulang manual'); reconnectDelayMs = 5000; try { sock && sock.end(new Error('sambung ulang')); } catch (e) { scheduleConnect(1000); } },
   relink: async () => {
     panel.event('re', 'Tautkan ulang');
     panel.setPaused(false);

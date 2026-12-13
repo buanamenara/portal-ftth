@@ -111,19 +111,19 @@ async function callGateway(action, params) {
     throw new Error('Token MCP belum tersedia (set IRIS_MCP_TOKEN atau pastikan secret di config.json >= 16 karakter).');
   }
   const urls = backupUrl && backupUrl !== primaryUrl ? [primaryUrl, backupUrl] : [primaryUrl];
+  const timeoutMs = action === 'iris_cmd' ? 45000 : 20000;
   let lastErr = '';
   for (let i = 0; i < urls.length; i++) {
     const base = urls[i];
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 15000);
       const res = await fetch(base + '/api/mcp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({ action, params }),
         signal: ctrl.signal
       });
-      clearTimeout(timer);
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok) {
         // Error otentikasi atau validasi tidak perlu di-retry ke server lain
@@ -133,10 +133,13 @@ async function callGateway(action, params) {
         lastErr = base + ': ' + (json.error || ('HTTP ' + res.status));
         continue;
       }
-      return { gateway: i === 0 ? 'primary' : 'backup', data: json.data };
+      const roleLabel = (json.data && json.data.role) || (i === 0 ? (cfg.role || 'primary') : 'backup');
+      return { gateway: roleLabel, url: base, data: json.data };
     } catch (e) {
-      if (/Token MCP|dimatikan|diblokir|tidak dikenal|wajib diisi|tidak ditemukan|mcpAllowedJids/i.test(String(e.message || ''))) throw e;
+      if (/Token MCP|dimatikan|diblokir|tidak dikenal|wajib diisi|mcpAllowedJids/i.test(String(e.message || ''))) throw e;
       lastErr = base + ': ' + (e.name === 'AbortError' ? 'timeout' : e.message);
+    } finally {
+      clearTimeout(timer);
     }
   }
   throw new Error('IRIS WA Gateway tidak dapat dijangkau (' + lastErr + '). Pastikan gateway.mjs sedang menyala.');

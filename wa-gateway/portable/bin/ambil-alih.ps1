@@ -19,6 +19,10 @@ foreach ($p in $semua) {
     if ($g -match '^[A-Za-z]:\\') {
       if ((Full $g) -eq $ini) { continue }
       if (-not (Test-Path (Join-Path (Split-Path $g) 'xlsx-mini.mjs'))) { continue }   # bukan gateway Portal Waspang
+    } else {
+      $exeDir = if ($p.ExecutablePath) { Split-Path $p.ExecutablePath } else { '' }
+      if ($exeDir -and (Full (Join-Path $exeDir $g)) -eq $ini) { continue }
+      if ($exeDir -and -not (Test-Path (Join-Path $exeDir 'xlsx-mini.mjs')) -and -not (Test-Path (Join-Path (Split-Path $exeDir) 'app\xlsx-mini.mjs'))) { continue }
     }
     $bunuh[$p.ProcessId] = 'gateway lama (node)'
     $par = $semua | Where-Object { $_.ProcessId -eq $p.ParentProcessId -and $_.Name -eq 'cmd.exe' }
