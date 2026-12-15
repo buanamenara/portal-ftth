@@ -4284,29 +4284,43 @@ function botSelisih_(arg) {
   return out.join('\n\n') + '\n\n> *sisa* = sudah diambil (BA) tapi belum tercatat terpasang: cek lapangan / kembalikan. *kurang BA* = terpasang melebihi BA bersih: cek BA yang belum diinput.';
 }
 
-// log [jumlah] [kata] : aktivitas terakhir di LOG HISTORY (Portal FTTH + Waspang). Khusus admin.
+// log [jumlah] [kata] : aktivitas terakhir di LOG HISTORY (+ otomatis cari ke LOG ARSIP bila pakai kata kunci). Khusus admin.
 function botLog_(arg) {
   var sh = SpreadsheetApp.openById(CONFIG.FTTH_SPREADSHEET_ID).getSheetByName(CONFIG.LOG_SHEET_NAME);
-  if (!sh || sh.getLastRow() < 2) return 'LOG HISTORY masih kosong.';
-  var last = sh.getLastRow(), mulai = Math.max(1, last - 499), vals = sh.getRange(mulai, 1, last - mulai + 1, Math.min(sh.getLastColumn(), 6)).getValues();
   var words = String(arg || '').toLowerCase().split(/\s+/).filter(Boolean), n = 15;
   words = words.filter(function (w) { if (/^\d{1,2}$/.test(w)) { n = Math.max(1, Math.min(40, +w)); return false; } return true; });
   var semuaBot = words.indexOf('bot') >= 0;
-  var rows = vals.filter(function (r) {
+  var cari = words.filter(function (w) { return w !== 'bot'; });
+  var cocok = function (r) {
     var waktu = r[0] instanceof Date ? r[0] : String(r[0] || '').trim();
     if (!waktu || /^(waktu|keterangan|log history)$/i.test(String(waktu))) return false;
     var teks = r.map(function (x) { return String(x || ''); }).join(' ').toLowerCase();
     if (!semuaBot && /perintah bot wa/i.test(String(r[4] || ''))) return false;
-    return words.filter(function (w) { return w !== 'bot'; }).every(function (w) { return teks.indexOf(w) >= 0; });
-  });
-  if (!rows.length) return 'Tidak ada aktivitas' + (words.length ? ' yang cocok dengan "' + words.join(' ') + '"' : '') + ' di 500 baris terakhir LOG HISTORY.';
+    return cari.every(function (w) { return teks.indexOf(w) >= 0; });
+  };
+  var rows = [];
+  if (sh && sh.getLastRow() >= 2) {
+    var last = sh.getLastRow(), mulai = Math.max(1, last - 549);
+    rows = sh.getRange(mulai, 1, last - mulai + 1, Math.min(sh.getLastColumn(), 6)).getValues().filter(cocok);
+  }
+  var dariArsip = false;
+  if (cari.length && rows.length < n) {
+    try {
+      var ar = SpreadsheetApp.openById(LOG_ARSIP_SS_ID).getSheetByName(LOG_ARSIP_SH);
+      if (ar && ar.getLastRow() >= 2) {
+        var arRows = ar.getRange(2, 1, ar.getLastRow() - 1, Math.min(ar.getLastColumn(), 6)).getValues().filter(cocok);
+        if (arRows.length) { rows = arRows.concat(rows); dariArsip = true; }
+      }
+    } catch (e) { console.error('botLog_ arsip: ' + e); }
+  }
+  if (!rows.length) return 'Tidak ada aktivitas' + (words.length ? ' yang cocok dengan "' + words.join(' ') + '"' : '') + ' di LOG HISTORY' + (cari.length ? ' maupun LOG ARSIP' : '') + '.';
   var akhir = rows.slice(-n).reverse().map(function (r) {
-    var w = r[0] instanceof Date ? botWita_(r[0].getTime(), 'dd/MM HH:mm') : String(r[0]).replace(/^(\d{2}) (\w{3}) \d{4} /, '$1 $2 ');
+    var w = r[0] instanceof Date ? botWita_(r[0].getTime(), 'dd/MM/yy HH:mm') : String(r[0]).replace(/^(\d{2}) (\w{3}) \d{4} /, '$1 $2 ');
     var det = String(r[5] || '').replace(/\s+/g, ' ').trim();
     return '- ' + w + ' · ' + String(r[2] || '-').trim() + ' (' + String(r[3] || '-').trim() + '): ' + String(r[4] || '').trim() + (det ? ' · ' + (det.length > 110 ? det.slice(0, 107) + '...' : det) : '');
   });
-  return ['📜 *Aktivitas portal terakhir* (' + akhir.length + ')' + (words.length ? ' · "' + words.join(' ') + '"' : '')].concat(akhir)
-    .concat(['', '> ' + waKode_('log 30') + ' = lebih banyak, ' + waKode_('log <kata>') + ' = saring, ' + waKode_('log bot') + ' = termasuk perintah bot']).join('\n');
+  return ['📜 *Aktivitas portal' + (dariArsip ? ' (+ Arsip)' : ' terakhir') + '* (' + akhir.length + ')' + (words.length ? ' · "' + words.join(' ') + '"' : '')].concat(akhir)
+    .concat(['', '> ' + waKode_('log 30') + ' = lebih banyak, ' + waKode_('log <kata>') + ' = cari di LOG & ARSIP, ' + waKode_('log bot') + ' = termasuk perintah bot']).join('\n');
 }
 
 // panduan : PDF panduan perintah untuk tim (tanpa perintah admin) dikirim lewat antrean gateway ke chat yang meminta.
@@ -6946,21 +6960,62 @@ var LOG_RESET_ROWS = 550;
 // spreadsheet LOG ARSIP (logArsip_), lalu baris terbaru dipindah ke baris 5 dan baris lainnya dikosongkan (bukan dihapus, supaya
 // format dan warna baris tetap). Bila arsip gagal, log tidak dikosongkan (dicoba lagi pada catatan berikutnya).
 var LOG_ARSIP_SH = 'LOG ARSIP';
-function logResetIfFull_(sh, row) {
-  if (row - 4 <= LOG_RESET_ROWS) return;
-  if (!logArsip_(sh, row - 5)) return;
-  var last = sh.getRange(row, 1, 1, 6).getValues()[0].map(function (v) {
-    return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v;
-  });
-  sh.getRange(5, 1, row - 4, 6).clearContent();
-  sh.getRange(5, 1, 1, 6).setValues([last]);
+function logRowKey_(r) {
+  var t = r[0];
+  var ts = t instanceof Date ? Utilities.formatDate(t, 'GMT+08:00', 'yyyy-MM-dd HH:mm') : String(t || '').trim();
+  return [ts, String(r[1] || '').trim(), String(r[2] || '').trim(), String(r[3] || '').trim(),
+    String(r[4] || '').trim(), String(r[5] || '').trim()].join('|');
+}
+function logRowPlain_(r) {
+  return r.map(function (v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; });
+}
+function logResetIfFull_(sh) {
+  if (sh.getLastRow() - 4 <= LOG_RESET_ROWS) return;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(8000)) return;
+  try {
+    SpreadsheetApp.flush();
+    var row = sh.getLastRow();
+    if (row - 4 <= LOG_RESET_ROWS) return;
+    var raw = sh.getRange(5, 1, row - 4, 6).getValues();
+    var nonEmpty = raw.filter(function (r) {
+      return r.some(function (v) { return v !== '' && v !== null; });
+    });
+    if (nonEmpty.length <= LOG_RESET_ROWS) {
+      sh.getRange(5, 1, row - 4, 6).clearContent();
+      if (nonEmpty.length) {
+        sh.getRange(5, 1, nonEmpty.length, 6).setValues(nonEmpty.map(logRowPlain_));
+        sh.getRange(5, 1, nonEmpty.length, 1).setNumberFormat('dd mmm yyyy HH:mm');
+      }
+      return;
+    }
+    var keepN = Math.min(10, nonEmpty.length - 1);
+    var toArchive = nonEmpty.slice(0, nonEmpty.length - keepN);
+    var toKeep = nonEmpty.slice(nonEmpty.length - keepN);
+    if (!logArsip_(toArchive)) return;
+    SpreadsheetApp.flush();
+    var rowAfter = sh.getLastRow();
+    if (rowAfter > row) {
+      var extra = sh.getRange(row + 1, 1, rowAfter - row, 6).getValues().filter(function (r) {
+        return r.some(function (v) { return v !== '' && v !== null; });
+      });
+      toKeep = toKeep.concat(extra);
+    }
+    sh.getRange(5, 1, Math.max(rowAfter, row) - 4, 6).clearContent();
+    if (toKeep.length) {
+      sh.getRange(5, 1, toKeep.length, 6).setValues(toKeep.map(logRowPlain_));
+      sh.getRange(5, 1, toKeep.length, 1).setNumberFormat('dd mmm yyyy HH:mm');
+    }
+  } finally {
+    try { lock.releaseLock(); } catch (e) {}
+  }
 }
 
-// Salin n baris log (mulai baris 5) ke bawah tab LOG ARSIP di spreadsheet terpisah "LOG ARSIP - Portal BMI"
-// (milik akun pemasang), supaya arsip yang terus bertambah tidak membebani spreadsheet FTTH.
+// Salin baris log terisi ke bawah tab LOG ARSIP di spreadsheet terpisah "LOG ARSIP - Portal BMI"
+// dengan deduplikasi terhadap 700 baris terakhir arsip agar aman walau beberapa project merotasi bersamaan.
 var LOG_ARSIP_SS_ID = '1PT42Ioq2FsMyDkIciHOFev4cSYirHagRkpBi4qEQNOk';
-function logArsip_(sh, n) {
-  if (n < 1) return true;
+function logArsip_(rows) {
+  if (!rows || !rows.length) return true;
   try {
     var ss = SpreadsheetApp.openById(LOG_ARSIP_SS_ID), ar = ss.getSheetByName(LOG_ARSIP_SH);
     if (!ar) {
@@ -6968,15 +7023,30 @@ function logArsip_(sh, n) {
       ar.getRange(1, 1, 1, 6).setValues([['Waktu', 'Sumber', 'User', 'Peran', 'Aksi', 'Detail']]).setFontWeight('bold');
       ar.setFrozenRows(1);
     }
-    var vals = sh.getRange(5, 1, n, 6).getValues().map(function (r) {
-      return r.map(function (v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; });
+    var arLast = ar.getLastRow(), seen = {};
+    if (arLast >= 2) {
+      var tailStart = Math.max(2, arLast - 699);
+      ar.getRange(tailStart, 1, arLast - tailStart + 1, 6).getValues().forEach(function (r) {
+        if (r.some(function (v) { return v !== '' && v !== null; })) seen[logRowKey_(r)] = true;
+      });
+    }
+    var vals = [];
+    rows.forEach(function (r) {
+      if (!r.some(function (v) { return v !== '' && v !== null; })) return;
+      var k = logRowKey_(r);
+      if (seen[k]) return;
+      seen[k] = true;
+      vals.push(logRowPlain_(r));
     });
+    if (!vals.length) return true;
     var start = ar.getLastRow() + 1;
-    if (ar.getMaxRows() < start + n - 1) ar.insertRowsAfter(ar.getMaxRows(), start + n - 1 - ar.getMaxRows());
-    ar.getRange(start, 1, n, 6).setValues(vals);
-    ar.getRange(start, 1, n, 1).setNumberFormat('dd mmm yyyy HH:mm');
+    if (ar.getMaxRows() < start + vals.length - 1) ar.insertRowsAfter(ar.getMaxRows(), start + vals.length - 1 - ar.getMaxRows());
+    ar.getRange(start, 1, vals.length, 6).setValues(vals);
+    ar.getRange(start, 1, vals.length, 1).setNumberFormat('dd mmm yyyy HH:mm');
+    ar.getRange(start, 1, vals.length, 6).setVerticalAlignment('middle');
+    ar.getRange(start, 6, vals.length, 1).setWrap(true);
     return true;
-  } catch (e) { return false; }
+  } catch (e) { console.error('LOG ARSIP: ' + e); return false; }
 }
 
 function logWaspang_(p, res) {
@@ -7038,11 +7108,11 @@ function logWaspang_(p, res) {
     if (!sh) return;
     var plain = function (v) { v = String(v || ''); return /^[=+\-@]/.test(v) ? "'" + v : v; };
     sh.appendRow([new Date(), 'Portal Waspang', plain(user), peran, aksi, plain(String(detail).slice(0, 500))]);
-    var row = sh.getLastRow(), w = Math.min(10, row - 4);
+    var row = sh.getLastRow(), w = Math.min(10, Math.max(1, row - 4));
     // Format 10 baris terakhir saja (baris lain bisa ditulis bersamaan oleh pemicu edit/portal lain).
     sh.getRange(row - w + 1, 1, w, 1).setNumberFormat('dd mmm yyyy HH:mm');
     sh.getRange(row - w + 1, 1, w, 6).setVerticalAlignment('middle').setWrap(true);
-    logResetIfFull_(sh, row);
+    logResetIfFull_(sh);
   } catch (e) { console.error('LOG HISTORY: ' + e); }
 }
 

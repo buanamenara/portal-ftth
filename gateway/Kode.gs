@@ -138,21 +138,62 @@ var LOG_RESET_ROWS = 550;
 // spreadsheet LOG ARSIP (logArsip_), lalu baris terbaru dipindah ke baris 5 dan baris lainnya dikosongkan (bukan dihapus, supaya
 // format dan warna baris tetap). Bila arsip gagal, log tidak dikosongkan (dicoba lagi pada catatan berikutnya).
 var LOG_ARSIP_SH = 'LOG ARSIP';
-function logResetIfFull_(sh, row) {
-  if (row - 4 <= LOG_RESET_ROWS) return;
-  if (!logArsip_(sh, row - 5)) return;
-  var last = sh.getRange(row, 1, 1, 6).getValues()[0].map(function (v) {
-    return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v;
-  });
-  sh.getRange(5, 1, row - 4, 6).clearContent();
-  sh.getRange(5, 1, 1, 6).setValues([last]);
+function logRowKey_(r) {
+  var t = r[0];
+  var ts = t instanceof Date ? Utilities.formatDate(t, 'GMT+08:00', 'yyyy-MM-dd HH:mm') : String(t || '').trim();
+  return [ts, String(r[1] || '').trim(), String(r[2] || '').trim(), String(r[3] || '').trim(),
+    String(r[4] || '').trim(), String(r[5] || '').trim()].join('|');
+}
+function logRowPlain_(r) {
+  return r.map(function (v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; });
+}
+function logResetIfFull_(sh) {
+  if (sh.getLastRow() - 4 <= LOG_RESET_ROWS) return;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(8000)) return;
+  try {
+    SpreadsheetApp.flush();
+    var row = sh.getLastRow();
+    if (row - 4 <= LOG_RESET_ROWS) return;
+    var raw = sh.getRange(5, 1, row - 4, 6).getValues();
+    var nonEmpty = raw.filter(function (r) {
+      return r.some(function (v) { return v !== '' && v !== null; });
+    });
+    if (nonEmpty.length <= LOG_RESET_ROWS) {
+      sh.getRange(5, 1, row - 4, 6).clearContent();
+      if (nonEmpty.length) {
+        sh.getRange(5, 1, nonEmpty.length, 6).setValues(nonEmpty.map(logRowPlain_));
+        sh.getRange(5, 1, nonEmpty.length, 1).setNumberFormat('dd mmm yyyy HH:mm');
+      }
+      return;
+    }
+    var keepN = Math.min(10, nonEmpty.length - 1);
+    var toArchive = nonEmpty.slice(0, nonEmpty.length - keepN);
+    var toKeep = nonEmpty.slice(nonEmpty.length - keepN);
+    if (!logArsip_(toArchive)) return;
+    SpreadsheetApp.flush();
+    var rowAfter = sh.getLastRow();
+    if (rowAfter > row) {
+      var extra = sh.getRange(row + 1, 1, rowAfter - row, 6).getValues().filter(function (r) {
+        return r.some(function (v) { return v !== '' && v !== null; });
+      });
+      toKeep = toKeep.concat(extra);
+    }
+    sh.getRange(5, 1, Math.max(rowAfter, row) - 4, 6).clearContent();
+    if (toKeep.length) {
+      sh.getRange(5, 1, toKeep.length, 6).setValues(toKeep.map(logRowPlain_));
+      sh.getRange(5, 1, toKeep.length, 1).setNumberFormat('dd mmm yyyy HH:mm');
+    }
+  } finally {
+    try { lock.releaseLock(); } catch (e) {}
+  }
 }
 
-// Salin n baris log (mulai baris 5) ke bawah tab LOG ARSIP di spreadsheet terpisah "LOG ARSIP - Portal BMI"
-// (milik akun pemasang), supaya arsip yang terus bertambah tidak membebani spreadsheet FTTH.
+// Salin baris log terisi ke bawah tab LOG ARSIP di spreadsheet terpisah "LOG ARSIP - Portal BMI"
+// dengan deduplikasi terhadap 700 baris terakhir arsip agar aman walau beberapa project merotasi bersamaan.
 var LOG_ARSIP_SS_ID = '1PT42Ioq2FsMyDkIciHOFev4cSYirHagRkpBi4qEQNOk';
-function logArsip_(sh, n) {
-  if (n < 1) return true;
+function logArsip_(rows) {
+  if (!rows || !rows.length) return true;
   try {
     var ss = SpreadsheetApp.openById(LOG_ARSIP_SS_ID), ar = ss.getSheetByName(LOG_ARSIP_SH);
     if (!ar) {
@@ -160,15 +201,30 @@ function logArsip_(sh, n) {
       ar.getRange(1, 1, 1, 6).setValues([['Waktu', 'Sumber', 'User', 'Peran', 'Aksi', 'Detail']]).setFontWeight('bold');
       ar.setFrozenRows(1);
     }
-    var vals = sh.getRange(5, 1, n, 6).getValues().map(function (r) {
-      return r.map(function (v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; });
+    var arLast = ar.getLastRow(), seen = {};
+    if (arLast >= 2) {
+      var tailStart = Math.max(2, arLast - 699);
+      ar.getRange(tailStart, 1, arLast - tailStart + 1, 6).getValues().forEach(function (r) {
+        if (r.some(function (v) { return v !== '' && v !== null; })) seen[logRowKey_(r)] = true;
+      });
+    }
+    var vals = [];
+    rows.forEach(function (r) {
+      if (!r.some(function (v) { return v !== '' && v !== null; })) return;
+      var k = logRowKey_(r);
+      if (seen[k]) return;
+      seen[k] = true;
+      vals.push(logRowPlain_(r));
     });
+    if (!vals.length) return true;
     var start = ar.getLastRow() + 1;
-    if (ar.getMaxRows() < start + n - 1) ar.insertRowsAfter(ar.getMaxRows(), start + n - 1 - ar.getMaxRows());
-    ar.getRange(start, 1, n, 6).setValues(vals);
-    ar.getRange(start, 1, n, 1).setNumberFormat('dd mmm yyyy HH:mm');
+    if (ar.getMaxRows() < start + vals.length - 1) ar.insertRowsAfter(ar.getMaxRows(), start + vals.length - 1 - ar.getMaxRows());
+    ar.getRange(start, 1, vals.length, 6).setValues(vals);
+    ar.getRange(start, 1, vals.length, 1).setNumberFormat('dd mmm yyyy HH:mm');
+    ar.getRange(start, 1, vals.length, 6).setVerticalAlignment('middle');
+    ar.getRange(start, 6, vals.length, 1).setWrap(true);
     return true;
-  } catch (e) { return false; }
+  } catch (e) { console.error('LOG ARSIP: ' + e); return false; }
 }
 
 // Satu baris di LOG HISTORY (Waktu | Sumber | User | Peran | Aksi | Detail). Teks yang diawali = + - @ diberi ' supaya
@@ -179,11 +235,11 @@ function logGateway_(user, peran, aksi, detail) {
     if (!sh) return;
     var plain = function (v) { v = String(v || ''); return /^[=+\-@]/.test(v) ? "'" + v : v; };
     sh.appendRow([new Date(), 'Gateway', plain(user), peran || '', aksi, plain(String(detail || '').slice(0, 200))]);
-    var row = sh.getLastRow(), w = Math.min(10, row - 4);
+    var row = sh.getLastRow(), w = Math.min(10, Math.max(1, row - 4));
     // Format 10 baris terakhir saja (baris lain bisa ditulis bersamaan oleh pemicu edit/portal lain).
     sh.getRange(row - w + 1, 1, w, 1).setNumberFormat('dd mmm yyyy HH:mm');
     sh.getRange(row - w + 1, 1, w, 6).setVerticalAlignment('middle').setWrap(true);
-    logResetIfFull_(sh, row);
+    logResetIfFull_(sh);
   } catch (e) { console.error('LOG HISTORY: ' + e); }
 }
 

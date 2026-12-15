@@ -17,7 +17,12 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 `.github/workflows/deploy-apps-script.yml`. Waspang punya health check `?api=json`.
 
 ## Status & pekerjaan menunggu
-*Terakhir diperbarui 2026-12-13 22:55 WITA.*
+*Terakhir diperbarui 2026-12-15 18:20 WITA.*
+- **Perbaikan Fungsi Log, Anti-Duplikat/Kosong `LOG ARSIP`, & Pelacakan User BA (`portal-ftth-gas/Kode.gs`, `portal-waspang/Kode.gs`, `gateway/Kode.gs`):**
+  - `logResetIfFull_()` & `logArsip_()` di ketiga project kini memakai `LockService`, menyaring baris kosong sebelum arsip, merapikan celah kosong di tempat, mempertahankan baris baru yang masuk bersamaan selama proses arsip (mencegah log BA hilang saat rotasi 550 baris), serta deduplikasi terhadap 700 baris terakhir `LOG ARSIP` (mencegah duplikasi blok lintas project).
+  - `createBaGudang()` (`portal-ftth-gas/Kode.gs`) kini mencatat **nama user + peran** (`Nama (Admin/RPM/Region ...)`) ke kolom `Dibuat Dengan Kode` pada tab `REGISTER`, serta menyertakan `Nomor BA` dan `ID BA` di `LOG HISTORY` (begitu juga `saveBa()`).
+  - `botLog_()` (`portal-waspang/Kode.gs`) kini otomatis ikut mencari ke tab `LOG ARSIP` saat diberi kata kunci (mis. `log TNL/2611/005`), sehingga BA bulan lama tetap langsung ketemu dari WhatsApp.
+  - Spreadsheet `LOG ARSIP - Portal BMI` sudah dirapikan seluruh 4 tab-nya (tema BMI hitam–emas, filter aktif, 9.417 baris kosong & 639 baris duplikat dibersihkan → 2.125 baris unik).
 - **Hardening Failover 2-Arah & Audit Bug `/boost` (`portal-waspang/Kode.gs`, `wa-gateway/`):**
   - **Failover 2-Arah & Anti-Dobel (`portal-waspang/Kode.gs`):** `waPull_()` kini memakai `LockService`, job lease 90 dtk (`wa_claim_*`) untuk mencegah pengiriman dobel saat transisi, default `failoverTimeout` 180 dtk, grace window anti cache-eviction `CacheService` (`wa_prim_miss_at`), pembatalan notif `failover_on` yang belum terkirim bila primary cepat pulih, serta mengembalikan status peer 2-arah (`peerRole`, `peerId`, `peerAgeSec`, `peerOnline`). `waCmdIsi_()` menambahkan role guard backup + deduplikasi `msgId` 90 dtk dengan `LockService` agar perintah/mutasi tidak pernah dieksekusi 2x. `cekGatewayBot()` mengecek gabungan `wa_pc_seen` + `wa_primary_seen` + `wa_backup_seen`.
   - **Validasi Foto, `waText_()`, & Supabase (`portal-waspang/Kode.gs`):** `finalizeWaspangPhotos_()` kini memvalidasi keberadaan file Drive walau `WA_MODE=pc`; seluruh penulisan langsung `WAQ_PREFIX_` (`_ba`, `_wh`, `_hapusba`, `_revisi`, `_backup`, `botPulih_`) dibungkus `waText_()` agar literal backslash tidak tampil di WA; `botMandorSupabase_()` mendukung paginasi `Range` (bebas batas 1.000 baris PostgREST) dan menandai `ba_dibuat = null` bila fetch `spk` gagal.
