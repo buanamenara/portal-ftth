@@ -8112,18 +8112,42 @@ function ensureLogEditTrigger_() {
 function getLogHistory_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(LOG_SH);
-  var last = sh ? sh.getLastRow() : 0;
-  if (!sh || last < 5) return [];
   var tz = ss.getSpreadsheetTimeZone();
-  var startRow = Math.max(5, last - 199);
-  var vals = sh.getRange(startRow, 1, last - startRow + 1, 6).getValues();
-  var out = [];
-  vals.forEach(function (r) {
-    if (!r[0]) return;
+  var LIMIT = 200;
+  var mapRow = function (r) {
+    if (!r || !r[0]) return null;
     var w = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'dd/MM/yyyy HH:mm') : String(r[0]);
-    out.push({ waktu: w, ms: r[0] instanceof Date ? r[0].getTime() : 0, sumber: r[1], user: r[2], peran: r[3], aksi: r[4], detail: r[5] });
-  });
-  return out.reverse();
+    return { waktu: w, ms: r[0] instanceof Date ? r[0].getTime() : 0, sumber: r[1], user: r[2], peran: r[3], aksi: r[4], detail: r[5] };
+  };
+  var out = [], seen = {};
+  var pushUniq = function (r) {
+    var item = mapRow(r);
+    if (!item) return;
+    var k = logRowKey_(r);
+    if (seen[k]) return;
+    seen[k] = true;
+    out.push(item);
+  };
+  var last = sh ? sh.getLastRow() : 0;
+  if (sh && last >= 5) {
+    var startRow = Math.max(5, last - (LIMIT - 1));
+    var vals = sh.getRange(startRow, 1, last - startRow + 1, 6).getValues();
+    for (var i = vals.length - 1; i >= 0; i--) pushUniq(vals[i]);
+  }
+  // Bila LOG HISTORY baru saja dirotasi (< 200 baris), lengkapi sisanya dari ekor LOG ARSIP agar riwayat portal tetap mulus.
+  if (out.length < LIMIT) {
+    try {
+      var ar = SpreadsheetApp.openById(LOG_ARSIP_SS_ID).getSheetByName(LOG_ARSIP_SH);
+      var arLast = ar ? ar.getLastRow() : 0;
+      if (ar && arLast >= 2) {
+        var need = LIMIT - out.length + 20;
+        var arStart = Math.max(2, arLast - need + 1);
+        var arVals = ar.getRange(arStart, 1, arLast - arStart + 1, 6).getValues();
+        for (var j = arVals.length - 1; j >= 0 && out.length < LIMIT; j--) pushUniq(arVals[j]);
+      }
+    } catch (e) { console.error('getLogHistory_ arsip: ' + e); }
+  }
+  return out;
 }
 // =====================================================================
 // CHECKPOINT PROYEK (portal, 28 Sep 2026) -- ringkasan status tiap site dari data yang SUDAH ADA

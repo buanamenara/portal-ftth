@@ -799,6 +799,13 @@ function waPull_(p) {
       }
     } else {
       cache.put('wa_backup_seen', JSON.stringify({ t: now, id: inst }), 21600);
+      if (cache.get('wa_bak_known') !== inst) {
+        try {
+          var propsBak = PropertiesService.getScriptProperties();
+          if (propsBak.getProperty('BOT_GW_BAK_ID') !== inst) propsBak.setProperty('BOT_GW_BAK_ID', inst);
+          cache.put('wa_bak_known', inst, 21600);
+        } catch (e) {}
+      }
       bak = { t: now, id: inst };
       bakAgeSec = 0;
       if (prim && primAgeSec !== null && primAgeSec < timeoutSec) {
@@ -1899,7 +1906,7 @@ function botHelp_(owner) {
     '', '🔎 *CEK LAIN*',
     '- ' + K('site <kata>') + ' cari nama site',
     '- ' + K('potongan [kabel] [gudang]') + ' haspel utuh + potongan kabel',
-    '- ' + K('ba <site>') + ' BA Ambil / Pengembalian + total bersih',
+    '- ' + K('ba <site | nomor BA | ID BA>') + ' detail BA (+ pembuat) atau daftar BA satu site',
     '- ' + K('ok <site> [alasan]') + ' jawab peringatan site tanpa laporan',
     '- ' + K('revisi <site> [dd/mm]') + ' perbaiki Daily Report yang sudah terkirim' + (owner ? '' : ' _(dikonfirmasi admin)_') +
       '; bisa satu pesan: ' + K('revisi lawahan cable 24c=150') + ', ' + K('revisi 24498 32739 hapus dobel'),
@@ -3069,15 +3076,106 @@ function botWhBasi_(now) {
     'Minta tim WH kirim Excel stok ke grup dengan caption \\`!stokwh\\`.'].join('\n');
 }
 
-// ba <site> [sow] : BA Ambil dan Pengembalian satu site dari BA TRANSAKSI (Portal FTTH) + total bersih per material.
+// Cari pembuat BA di tab REGISTER (BA Gudang), fallback ke LOG HISTORY / LOG ARSIP bila kosong.
+function botBaPembuat_(nomor, idBa) {
+  var no = String(nomor || '').trim(), id = String(idBa || '').trim();
+  if (!no && !id) return '';
+  try {
+    var bagId = PropertiesService.getScriptProperties().getProperty('BAG_SS_ID') || CONFIG.BAG_SPREADSHEET_ID;
+    var reg = SpreadsheetApp.openById(bagId).getSheetByName('REGISTER');
+    if (reg && reg.getLastRow() >= 5) {
+      var width = Math.max(reg.getLastColumn(), 20);
+      var hdr = reg.getRange(4, 1, 1, width).getValues()[0].map(function (x) { return String(x || '').trim().toLowerCase(); });
+      var cNo = hdr.indexOf('nomor ba'); if (cNo < 0) cNo = 0;
+      var cId = hdr.indexOf('id ba'); if (cId < 0) cId = 12;
+      var cOleh = hdr.indexOf('dibuat dengan kode'); if (cOleh < 0) cOleh = 17;
+      var vals = reg.getRange(5, 1, reg.getLastRow() - 4, width).getValues();
+      for (var i = vals.length - 1; i >= 0; i--) {
+        var rNo = String(vals[i][cNo] || '').trim(), rId = String(vals[i][cId] || '').trim();
+        if ((no && rNo.toLowerCase() === no.toLowerCase()) || (id && rId.toLowerCase() === id.toLowerCase())) {
+          var oleh = String(vals[i][cOleh] || '').trim();
+          if (oleh) return oleh;
+          break;
+        }
+      }
+    }
+  } catch (e) { console.error('botBaPembuat_ REGISTER: ' + e); }
+  // Fallback: cari di LOG HISTORY / LOG ARSIP berdasarkan Nomor BA atau ID BA
+  try {
+    var keys = [no, id].filter(Boolean).map(function (s) { return s.toLowerCase(); });
+    var scanLog = function (sh, startRow) {
+      if (!sh || sh.getLastRow() < startRow) return '';
+      var lr = sh.getLastRow(), rows = sh.getRange(startRow, 1, lr - startRow + 1, Math.min(sh.getLastColumn(), 6)).getValues();
+      for (var j = rows.length - 1; j >= 0; j--) {
+        var det = String(rows[j][5] || '').toLowerCase(), aksi = String(rows[j][4] || '').toLowerCase();
+        if (aksi.indexOf('perintah bot wa') >= 0) continue;
+        if (keys.some(function (k) { return det.indexOf(k) >= 0; })) {
+          var u = String(rows[j][2] || '').trim(), r = String(rows[j][3] || '').trim();
+          if (u) return u + (r ? ' (' + r + ')' : '');
+        }
+      }
+      return '';
+    };
+    var logSh = SpreadsheetApp.openById(CONFIG.FTTH_SPREADSHEET_ID).getSheetByName(CONFIG.LOG_SHEET_NAME);
+    var hit = scanLog(logSh, 5);
+    if (hit) return hit;
+    var arSh = SpreadsheetApp.openById(LOG_ARSIP_SS_ID).getSheetByName(LOG_ARSIP_SH);
+    hit = scanLog(arSh, 2);
+    if (hit) return hit;
+  } catch (e) { console.error('botBaPembuat_ LOG: ' + e); }
+  return '';
+}
+
+// Format detail 1 BA berdasarkan Nomor BA / ID BA (termasuk pembuat & link PDF).
+function botBaDetail_(head, r) {
+  var ix = function (n) { return head.indexOf(n); };
+  var no = ix('Nomor BA') >= 0 ? String(r[ix('Nomor BA')] || '').trim() : '';
+  var id = ix('ID BA') >= 0 ? String(r[ix('ID BA')] || '').trim() : '';
+  var oleh = botBaPembuat_(no, id);
+  var out = ['📄 *Detail BA Material*', botBaRingkas_(head, r)];
+  if (oleh) out.push('👤 Dibuat oleh: *' + oleh + '*');
+  var ws = ix('Waktu Submit') >= 0 ? r[ix('Waktu Submit')] : '';
+  if (ws instanceof Date) out.push('🕒 Waktu Submit: ' + botWita_(ws.getTime(), 'dd/MM/yyyy HH:mm') + ' ' + BOT_TZ_.label);
+  else if (String(ws || '').trim()) out.push('🕒 Waktu Submit: ' + String(ws).trim());
+  var ket = ix('Keterangan') >= 0 ? String(r[ix('Keterangan')] || '').trim() : '';
+  if (ket) out.push('📝 Catatan: ' + (ket.length > 220 ? ket.slice(0, 217) + '...' : ket));
+  var fid = ix('File ID') >= 0 ? String(r[ix('File ID')] || '').trim() : '';
+  if (fid) out.push('📎 PDF: https://drive.google.com/file/d/' + fid + '/view');
+  return out.join('\n');
+}
+
+// ba <site | nomor BA | ID BA> [sow] : detail BA bila mencari Nomor BA / ID BA, atau daftar BA Ambil & Pengembalian satu site + total bersih.
 // Semua kata harus ada di Name. Kata terakhir yang sama dengan SOW (cluster, subfeeder, ...) = filter SOW.
 function botBa_(arg) {
-  if (!arg) return 'Tulis nama site, mis. \\`ba penggalaman\\` atau \\`ba jati baru rt 04 subfeeder\\`.';
+  if (!arg) return 'Tulis nama site, Nomor BA, atau ID BA, mis. ' + waKode_('ba penggalaman') + ', ' + waKode_('ba BA/OUT-CW/BJM/2612/007') + ', atau ' + waKode_('ba BA-261208-012838') + '.';
   var sh = SpreadsheetApp.openById(CONFIG.FTTH_SPREADSHEET_ID).getSheetByName('BA TRANSAKSI');
   if (!sh || sh.getLastRow() < 2) return 'BA TRANSAKSI masih kosong.';
   var vals = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
   var head = vals[0].map(function (x) { return String(x).trim(); }), ix = function (n) { return head.indexOf(n); };
-  var cN = ix('Name'), cS = ix('SOW'), cJ = ix('Jenis Transaksi'), first = ix('FAT'), lastMat = ix('Galvanis');
+  var cN = ix('Name'), cS = ix('SOW'), cJ = ix('Jenis Transaksi'), cId = ix('ID BA'), cNo = ix('Nomor BA');
+  var first = ix('FAT'), lastMat = ix('Galvanis');
+  // 1) Cek apakah argumen adalah Nomor BA atau ID BA (utuh atau sebagian seperti BJM/2612/007 atau 261208-012838).
+  var qRaw = String(arg || '').trim(), qLow = qRaw.toLowerCase();
+  if (qRaw.indexOf(' ') < 0 && (/^(ba[\/-]|msk-)/i.test(qRaw) || /[\/-]\d{3,}/.test(qRaw) || /^\d{6}-\d{4,}/.test(qRaw))) {
+    var exactK = [], partK = [];
+    vals.slice(1).forEach(function (r) {
+      var id = cId >= 0 ? String(r[cId] || '').trim() : '';
+      var no = cNo >= 0 ? String(r[cNo] || '').trim() : '';
+      if (!id && !no) return;
+      if (id.toLowerCase() === qLow || no.toLowerCase() === qLow) exactK.push(r);
+      else if (id.toLowerCase().indexOf(qLow) >= 0 || no.toLowerCase().indexOf(qLow) >= 0) partK.push(r);
+    });
+    var kodeHits = exactK.length ? exactK : partK;
+    if (kodeHits.length === 1) return botBaDetail_(head, kodeHits[0]);
+    if (kodeHits.length > 1) {
+      return ['📄 *' + kodeHits.length + ' BA cocok dengan "' + qRaw + '"*, tulis lebih lengkap:'].concat(kodeHits.slice(0, 10).map(function (r) {
+        var no = cNo >= 0 ? String(r[cNo] || '').trim() : '', id = cId >= 0 ? String(r[cId] || '').trim() : '';
+        var tg = botTglPendek_(botTglBa_(r[ix('Tanggal BA')]));
+        var nm = String(r[cN] || r[ix('Gudang')] || '-').trim().slice(0, 40);
+        return '- ' + (no || id) + (no && id ? ' (' + id + ')' : '') + ' · ' + tg + ' · ' + nm;
+      })).concat(kodeHits.length > 10 ? ['... dan ' + (kodeHits.length - 10) + ' lagi.'] : []).join('\n');
+    }
+  }
   var rows = vals.slice(1).filter(function (r) { return /^(Ambil|Pengembalian)$/.test(String(r[cJ] || '').trim()) && String(r[cN] || '').trim(); });
   var words = arg.toLowerCase().split(/\s+/).filter(Boolean), sow = '';
   var sows = rows.map(function (r) { return String(r[cS] || '').trim().toLowerCase(); });
@@ -3086,7 +3184,7 @@ function botBa_(arg) {
     var n = String(r[cN]).toLowerCase();
     return words.every(function (w) { return n.indexOf(w) >= 0; }) && (!sow || String(r[cS] || '').trim().toLowerCase() === sow);
   });
-  if (!hit.length) return 'Tidak ada BA Ambil / Pengembalian untuk "' + arg + '". Cek nama site dengan \\`site ' + words[0] + '\\`.';
+  if (!hit.length) return 'Tidak ada BA untuk "' + arg + '". Cek nama site dengan ' + waKode_('site ' + words[0]) + ', atau cari Nomor BA / ID BA (mis. ' + waKode_('ba BJM/2612/007') + ').';
   var names = [];
   hit.forEach(function (r) { var n = String(r[cN]).trim(); if (names.indexOf(n) < 0) names.push(n); });
   var exact = names.filter(function (n) { return n.toLowerCase() === words.join(' '); });
@@ -4327,7 +4425,7 @@ function botLog_(arg) {
 // panduan lengkap : PDF dengan perintah admin dan jadwal ke admin, hanya untuk WA_OWNER dan selalu ke chat pribadi admin.
 // PDF dibuat sekali dari daftar di bawah lalu disimpan di Drive (BOT_PANDUAN / BOT_PANDUAN_ADMIN); versi baru = BOT_PANDUAN_VERSI_ diganti.
 // Script Property opsional BOT_PANDUAN_FILE = ID file PDF di Drive untuk memakai PDF tim buatan sendiri.
-var BOT_PANDUAN_VERSI_ = '2026-12-03-1';
+var BOT_PANDUAN_VERSI_ = '2026-12-15-1';
 // Baris ['#Judul'] = judul kelompok di tabel perintah.
 var BOT_PANDUAN_TIM_ = [
   ['#Cek data proyek'],
@@ -4337,7 +4435,7 @@ var BOT_PANDUAN_TIM_ = [
   ['!mingguan [ini | lalu] [sow] [kota]', 'Rekap 7 hari terakhir sampai kemarin; <b>ini</b> = Senin minggu ini s.d. hari ini, <b>lalu</b> = Senin-Minggu minggu lalu. Filter dan ringkasan sama dengan !bulanan.', '!mingguan | !mingguan ini fwa | !mingguan lalu kota sow'],
   ['!bulanan [sow] [kota] [bulan]', 'Rekap bulanan, rincian per site + total. Tanpa bulan = bulan lalu, <b>ini</b> = bulan berjalan, atau 10 / 10/2026 / okt. Tambah <b>sow</b> = per SOW, <b>kota</b> = per kota, <b>kota sow</b> = tiap kota dirinci per SOW.', '!bulanan fwa hulu sungai | !bulanan kota sow | !bulanan cluster martapura ini | !bulanan sow kalbar'],
   ['!site &lt;kata&gt;', 'Cari nama site di DATA BASE. Pakai ini kalau !progres atau !ba tidak menemukan site.', '!site jati baru'],
-  ['!ba &lt;site&gt; [sow]', 'BA Ambil dan Pengembalian satu site + total bersih per material.', '!ba penggalaman'],
+  ['!ba &lt;site | nomor BA | ID BA&gt; [sow]', 'Detail BA (+ pembuat &amp; link PDF) jika memasukkan Nomor BA / ID BA, atau daftar BA Ambil &amp; Pengembalian satu site + total bersih per material.', '!ba penggalaman | !ba BJM/2612/007 | !ba BA-261208-012838'],
   ['!ok &lt;site&gt; [alasan]', 'Jawab peringatan "Site tanpa laporan" (mis. site berhenti menunggu izin / material). Site tidak diingatkan lagi, juga di daftar Senin, sampai ada Daily Report baru. !ok = daftar, !ok hapus &lt;site&gt; = batalkan. !tunda sama dengan !ok.', '!ok EMR-32739 menunggu izin | !ok | !ok hapus EMR-32739'],
   ['!potongan [kabel] [gudang]', 'Haspel utuh + panjang potongan kabel dari Excel WH terakhir.', '!potongan 24c | !potongan cable 48 batola'],
   ['#Status site'],
@@ -4603,9 +4701,11 @@ function botHapusBaJalan_(pend, who) {
     var fid = String(h.r[f.head.indexOf('File ID')] || '').trim();
     if (fid) try { DriveApp.getFileById(fid).setTrashed(true); hasil.push('PDF dipindah ke tempat sampah Drive.'); } catch (e) { hasil.push('PDF tidak bisa dihapus: ' + e.message); }
     hasil.push(botHapusBaRegister_(pend));
+    logWaspangDirect_('Bot WA', pend.by === who ? who : (pend.by + ' / ' + who), 'Admin', 'Hapus BA Material',
+      pend.label + (pend.alasan ? ' - ' + pend.alasan : ''));
     var t = Date.now();
     props.setProperty(WAQ_PREFIX_ + t + '_hapusba', JSON.stringify({ t: t, n: 0, last: 0, files: [], mentions: [],
-      text: '🗑️ *BA dihapus*: ' + pend.label + (pend.alasan ? ' (' + pend.alasan + ')' : '') + '\nAbaikan pesan BA ini sebelumnya; saldo gudang sudah dikoreksi.' }));
+      text: waText_('🗑️ *BA dihapus*: ' + pend.label + (pend.alasan ? ' (' + pend.alasan + ')' : '') + '\nAbaikan pesan BA ini sebelumnya; saldo gudang sudah dikoreksi.') }));
     hasil.push('Grup diberi tahu. Pesan BA lama di WhatsApp hapus manual bila perlu.');
     return hasil.join('\n');
   } finally {
@@ -4613,20 +4713,27 @@ function botHapusBaJalan_(pend, who) {
   }
 }
 
-// REGISTER (data mulai baris 5; kolom 1 Nomor BA, 13 ID BA, 19 Status, 20 Catatan). Nomor terakhir di urutannya: baris dihapus
-// supaya nomor dipakai lagi oleh BA pengganti. Nomor di tengah: baris tetap ada dengan Status DIHAPUS (nomor tidak dipakai lagi).
+// REGISTER (data mulai baris 5; kolom dicari lewat header baris 4 dengan fallback 1/13/19/20). Nomor terakhir di urutannya:
+// baris dihapus supaya nomor dipakai lagi oleh BA pengganti. Nomor di tengah: baris tetap ada dengan Status DIHAPUS.
 function botHapusBaRegister_(pend) {
   try {
     var reg = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('BAG_SS_ID') || CONFIG.BAG_SPREADSHEET_ID).getSheetByName('REGISTER');
     var last = reg ? reg.getLastRow() : 0;
     if (last < 5) return 'REGISTER: baris tidak ditemukan.';
-    var vals = reg.getRange(5, 1, last - 4, 20).getValues(), i = -1;
-    vals.forEach(function (r, j) { if ((pend.nomor && String(r[0]).trim() === pend.nomor) || (pend.id && String(r[12]).trim() === pend.id)) i = j; });
+    var width = Math.max(reg.getLastColumn(), 20);
+    var hdr = reg.getRange(4, 1, 1, width).getValues()[0].map(function (x) { return String(x || '').trim().toLowerCase(); });
+    var cNo = hdr.indexOf('nomor ba'); if (cNo < 0) cNo = 0;
+    var cId = hdr.indexOf('id ba'); if (cId < 0) cId = 12;
+    var cSt = hdr.indexOf('status'); if (cSt < 0) cSt = 18;
+    var cCat = hdr.indexOf('catatan'); if (cCat < 0) cCat = 19;
+    var vals = reg.getRange(5, 1, last - 4, width).getValues(), i = -1;
+    vals.forEach(function (r, j) { if ((pend.nomor && String(r[cNo]).trim() === pend.nomor) || (pend.id && String(r[cId]).trim() === pend.id)) i = j; });
     if (i < 0) return 'REGISTER: tidak ada baris untuk BA ini (BA dari form lama / BA Masuk).';
-    var no = String(vals[i][0]).trim(), m = no.match(/^(.*\/)(\d+)$/), terakhir = true;
-    if (m) vals.forEach(function (r) { var s = String(r[0]).trim(); if (s.indexOf(m[1]) === 0 && parseInt(s.slice(m[1].length), 10) > +m[2]) terakhir = false; });
+    var no = String(vals[i][cNo]).trim(), m = no.match(/^(.*\/)(\d+)$/), terakhir = true;
+    if (m) vals.forEach(function (r) { var s = String(r[cNo]).trim(); if (s.indexOf(m[1]) === 0 && parseInt(s.slice(m[1].length), 10) > +m[2]) terakhir = false; });
     if (terakhir) { reg.deleteRow(i + 5); return 'REGISTER: baris dihapus, nomor ' + no + ' akan dipakai lagi untuk BA berikutnya.'; }
-    reg.getRange(i + 5, 19, 1, 2).setValues([['DIHAPUS', ('Dihapus lewat bot ' + botWita_(Date.now(), 'dd/MM/yyyy HH:mm') + (pend.alasan ? ': ' + pend.alasan : '')).slice(0, 300)]]);
+    reg.getRange(i + 5, cSt + 1).setValue('DIHAPUS');
+    reg.getRange(i + 5, cCat + 1).setValue(('Dihapus lewat bot ' + botWita_(Date.now(), 'dd/MM/yyyy HH:mm') + (pend.alasan ? ': ' + pend.alasan : '')).slice(0, 300));
     return 'REGISTER: status jadi DIHAPUS (sudah ada nomor sesudahnya, jadi nomor ini tidak dipakai lagi).';
   } catch (e) { return 'REGISTER tidak bisa diubah: ' + e.message; }
 }
@@ -5111,6 +5218,7 @@ function botStokWhSetuju_(who) {
     });
     SpreadsheetApp.flush();
     props.deleteProperty('BOT_STOKWH');
+    if (done.length) logWaspangDirect_('Bot WA', who || 'Admin', 'Admin', 'Penyesuaian Stok WH', done.join('; '));
     return done.length ? '✅ Penyesuaian dicatat di BA TRANSAKSI:\n' + done.join('\n') + '\nSALDO GUDANG langsung ikut berubah. Batalkan = hapus baris tersebut.'
       : 'Saldo portal sudah sama dengan file, tidak ada yang dicatat.';
   } finally {
@@ -5810,20 +5918,41 @@ function cekGatewayBot() {
   var props = PropertiesService.getScriptProperties();
   if (!waPcMode_()) return;
   var to = String(props.getProperty('BOT_ALARM_EMAIL') || '').trim();
-  var cache = CacheService.getScriptCache();
+  var cache = CacheService.getScriptCache(), now = Date.now();
   var seen = cache.get('wa_pc_seen'), seenMs = seen ? Date.parse(seen) : 0;
   var pSeen = null, bSeen = null;
   try { pSeen = JSON.parse(cache.get('wa_primary_seen') || 'null'); } catch (e) {}
   try { bSeen = JSON.parse(cache.get('wa_backup_seen') || 'null'); } catch (e) {}
   if (pSeen && pSeen.t > seenMs) seenMs = pSeen.t;
   if (bSeen && bSeen.t > seenMs) seenMs = bSeen.t;
-  var down = !seenMs || Date.now() - seenMs > 15 * 60000, was = props.getProperty('BOT_GW_DOWN') === '1';
+  // Pantau kesehatan server cadangan (failover 2 arah): bila server utama hidup tetapi cadangan yang sudah terdaftar
+  // tidak memberi detak jantung > 45 menit, beri tahu WA_OWNER sekali saja (dan kabari lagi saat kembali siaga).
+  var bakId = String(props.getProperty('BOT_GW_BAK_ID') || '').trim();
+  var primAlive = !!(pSeen && pSeen.t && now - pSeen.t < 15 * 60000);
+  if (bakId && primAlive) {
+    var bakDown = !(bSeen && bSeen.t && now - bSeen.t < 45 * 60000);
+    var wasBakDown = props.getProperty('BOT_GW_BAK_DOWN') === '1';
+    if (bakDown !== wasBakDown) {
+      props.setProperty('BOT_GW_BAK_DOWN', bakDown ? '1' : '0');
+      var ownerJ = botOwnerJid_();
+      if (ownerJ) {
+        var ketBak = bSeen && bSeen.t ? (' sejak ' + botWita_(bSeen.t, 'dd/MM HH:mm') + ' ' + BOT_TZ_.label) : ' (> 45 menit)';
+        props.setProperty(WAQ_PREFIX_ + now + (bakDown ? '_bak_down' : '_bak_ok'), JSON.stringify({
+          t: now, n: 0, last: 0, files: [], to: ownerJ, grup: '', mentions: [],
+          text: waText_(bakDown
+            ? ('⚠️ *Server Cadangan IRIS Tidak Siaga*\nPC cadangan (*' + bakId + '*) tidak terhubung' + ketBak + '. Server utama tetap berjalan normal, namun failover otomatis sementara tidak siaga.')
+            : ('✅ *Server Cadangan IRIS Kembali Siaga*\nPC cadangan (*' + (bSeen.id || bakId) + '*) kembali online dalam mode standby. Failover 2 arah siap.'))
+        }));
+      }
+    }
+  }
+  var down = !seenMs || now - seenMs > 15 * 60000, was = props.getProperty('BOT_GW_DOWN') === '1';
   if (down === was) return;
   props.setProperty('BOT_GW_DOWN', down ? '1' : '0');
   if (!to) return;
-  var jam = botWita_(Date.now(), 'dd/MM/yyyy HH:mm') + ' ' + BOT_TZ_.label;
+  var jam = botWita_(now, 'dd/MM/yyyy HH:mm') + ' ' + BOT_TZ_.label;
   if (down) MailApp.sendEmail(to, '⚠️ Gateway WA mati (' + jam + ')',
-    'Laptop gateway WhatsApp tidak mengambil antrean sejak ' + (seen ? botWita_(seenMs, 'dd/MM HH:mm') + ' ' + BOT_TZ_.label : 'lebih dari 6 jam') + '.\n' +
+    'Laptop gateway WhatsApp tidak mengambil antrean sejak ' + (seenMs ? botWita_(seenMs, 'dd/MM HH:mm') + ' ' + BOT_TZ_.label : 'lebih dari 6 jam') + '.\n' +
     'Bot tidak membalas dan laporan menunggu di antrean (paling lama 3 hari).\n\nCek laptop: nyalakan, lalu jalankan gateway.');
   else MailApp.sendEmail(to, '✅ Gateway WA jalan lagi (' + jam + ')', 'Laptop gateway sudah mengambil antrean lagi. Laporan yang menunggu akan terkirim.');
 }
@@ -5866,6 +5995,26 @@ function logWaspangPhotoToSheet_(payload, folderUrl, saved, waOk) {
 
 // ===================== DAILY_REPORT =====================
 
+// Sidik jari deterministik Daily Report untuk mencegah submit ganda (double-tap / retry jaringan 4G).
+function dailyReportSig_(payload, sow) {
+  var r = payload.report || {};
+  var todayObj = payload.today || {};
+  var items = Object.keys(todayObj).sort().map(function (k) {
+    var v = Number(todayObj[k]) || 0;
+    return v ? (k + '=' + v) : '';
+  }).filter(Boolean).join(';');
+  var raw = [
+    dmyText_(r.tanggal),
+    totalsClusterKey_(payload.cluster || ''),
+    String(sow || '').toLowerCase(),
+    String(r.pic || payload.by || '').trim().toLowerCase(),
+    items || String(payload.text || '').replace(/\s+/g, ' ').trim().slice(0, 300),
+    String(r.todayActivity || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 120)
+  ].join('|');
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, raw, Utilities.Charset.UTF_8);
+  return bytes.map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
+}
+
 function sendDailyReportEMR_(payload) {
   var text = payload.text || '';
   if (!text) {
@@ -5880,6 +6029,11 @@ function sendDailyReportEMR_(payload) {
   } catch (err) {
     console.error('Log daily report error: ' + err);
     res = { status: 'success', totalsError: err.toString() };
+  }
+  // Bila terdeteksi kirim ganda dalam 5 menit, jangan kirim pesan WA dobel lagi.
+  if (res && res.duplicate) {
+    res.waSent = true;
+    return res;
   }
   var waOk = sendDailyReportToWhatsApp_(text, botGrupSite_(payload.cluster, (payload.report || {}).sow || payload.sow));
   res.waSent = waOk;
@@ -5897,6 +6051,34 @@ function recordDailyReport_(payload) {
     var sow = r.sow || payload.sow || sowFromId_(cluster);
     var pObj = cluster ? boqPlanForCluster_(cluster, sow, payload.local) : null;
     var keys = (pObj ? pObj.items.map(function (it) { return it.key; }) : []).concat(payload.keys || []);
+    // Anti-double-submit (idempotensi 5 menit): cegah 1 laporan tercatat & terkirim 2x saat tombol diketuk ganda atau jaringan retry.
+    var sig = dailyReportSig_(payload, sow), dedupKey = 'dr_dedup_' + sig;
+    var cache = CacheService.getScriptCache(), isDup = !!cache.get(dedupKey);
+    if (!isDup && sh.getLastRow() >= 2) {
+      var hChk = sheetHeader_(sh), lrChk = sh.getLastRow(), nChk = Math.min(3, lrChk - 1);
+      var tail = sh.getRange(lrChk - nChk + 1, 1, nChk, hChk.width).getValues();
+      var normTgl = function (v) { return botDmy_(v) || String(v || '').trim().replace(/^'/, ''); };
+      var wantSite = totalsClusterKey_(cluster || ''), wantTgl = normTgl(r.tanggal);
+      var wantPic = String(r.pic || payload.by || '').trim().toLowerCase();
+      var wantRingk = payload.today ? todaySummary_(payload.today, names, keys) : '';
+      var nowMs = Date.now();
+      for (var di = tail.length - 1; di >= 0; di--) {
+        var tr = tail[di], tsV = hChk.idx['timestamp'] !== undefined ? tr[hChk.idx['timestamp']] : null;
+        var tsMs = tsV instanceof Date ? tsV.getTime() : 0;
+        if (!tsMs || nowMs - tsMs > 180000) continue;
+        var tSite = hChk.idx['cluster name'] !== undefined ? totalsClusterKey_(tr[hChk.idx['cluster name']]) : '';
+        var tTgl = hChk.idx['tanggal'] !== undefined ? normTgl(tr[hChk.idx['tanggal']]) : '';
+        var tPic = hChk.idx['pic'] !== undefined ? String(tr[hChk.idx['pic']] || '').trim().toLowerCase() : '';
+        var tRingk = hChk.idx['ringkasan pencapaian'] !== undefined ? String(tr[hChk.idx['ringkasan pencapaian']] || '').trim() : '';
+        if (tSite === wantSite && tTgl === wantTgl && tPic === wantPic && tRingk === wantRingk) { isDup = true; break; }
+      }
+    }
+    if (isDup) {
+      var curTotals = cluster ? clusterTotals_(sh, cluster, keys, sow, pObj).totals : {};
+      var curSynced = payload.text ? syncReportTextTotals_(payload.text, curTotals, pObj) : '';
+      return { status: 'success', duplicate: true, totals: curTotals, syncedText: curSynced };
+    }
+    cache.put(dedupKey, '1', 300);
     if (cluster) addOpeningBalance_(sh, cluster, sow, payload.base, payload.by, names, pObj);
     // Hitung Total sebelum baris ini + Today baris ini untuk menyelaraskan teks laporan bila HP mengirim Total 0/usang.
     var preTotals = cluster ? clusterTotals_(sh, cluster, keys, sow, pObj).totals : {};
@@ -7049,6 +7231,20 @@ function logArsip_(rows) {
   } catch (e) { console.error('LOG ARSIP: ' + e); return false; }
 }
 
+// Tulis catatan audit langsung ke LOG HISTORY (untuk aksi bot penting seperti hapus BA / penyesuaian stok WH).
+function logWaspangDirect_(sumber, user, peran, aksi, detail) {
+  try {
+    var sh = SpreadsheetApp.openById(CONFIG.FTTH_SPREADSHEET_ID).getSheetByName(CONFIG.LOG_SHEET_NAME);
+    if (!sh) return;
+    var plain = function (v) { v = String(v || ''); return /^[=+\-@]/.test(v) ? "'" + v : v; };
+    sh.appendRow([new Date(), plain(sumber || 'Bot WA'), plain(user || '-'), plain(peran || ''), plain(aksi || ''), plain(String(detail || '').slice(0, 500))]);
+    var row = sh.getLastRow(), w = Math.min(10, Math.max(1, row - 4));
+    sh.getRange(row - w + 1, 1, w, 1).setNumberFormat('dd mmm yyyy HH:mm');
+    sh.getRange(row - w + 1, 1, w, 6).setVerticalAlignment('middle').setWrap(true);
+    logResetIfFull_(sh);
+  } catch (e) { console.error('logWaspangDirect_: ' + e); }
+}
+
 function logWaspang_(p, res) {
   try {
     var aksi, detail = '', who = null, site = function (raw, sow) { var n = siteName_(raw); return n + (sow ? ' (' + sow + ')' : ''); };
@@ -7067,6 +7263,7 @@ function logWaspang_(p, res) {
         who = { name: String(p.nama || '').trim() || '(tanpa nama)', role: (wsSession_(p.session) || {}).role || '' };
         break;
       case 'DAILY_REPORT':
+        if (res && res.duplicate) return;
         aksi = 'Daily Report';
         detail = site(p.cluster, p.sow || sowFromId_(p.cluster)) + (p.by ? ' - PIC ' + p.by : '');
         break;

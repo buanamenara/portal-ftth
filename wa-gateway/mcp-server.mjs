@@ -17,7 +17,7 @@ const DATA = process.env.IRIS_DATA ? path.resolve(process.env.IRIS_DATA)
   : (fs.existsSync(path.join(DIR, 'config.json')) ? DIR : path.join(DIR, '..', 'data'));
 
 function loadLocalCfg() {
-  try { return JSON.parse(fs.readFileSync(path.join(DATA, 'config.json'), 'utf8')) || {}; } catch (e) { return {}; }
+  try { return JSON.parse(fs.readFileSync(path.join(DATA, 'config.json'), 'utf8').replace(/^\uFEFF/, '')) || {}; } catch (e) { return {}; }
 }
 
 const TOOLS = [

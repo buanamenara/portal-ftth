@@ -680,7 +680,7 @@ async function poll() {
 
 // ---- Handler MCP terintegrasi (memakai koneksi Baileys & Apps Script yang sama) ----
 // Allowlist ketat perintah BACA untuk MCP (cegah bypass perintah mutasi saat mcpAllowMutate !== true).
-const MCP_READ_ALLOW_RE = /^[!\/]?(?:status|rekap|progres|progress|mingguan|bulanan|stok|stokwh|ba|site|foto|izin|atp|rfs|mandor|tagihan|jadwal|belum|antrean|menu|bantuan|help|daftar|cek|info)(?:\s|$)|^[!\/]?iris\s+(?:status|tes|test|model|kuota|bantuan|help)(?:\s|$)|^[!\/]?iris\s+(?!(?:kunci|on|off|nyala|mati|sapa|stiker|perkenalan|kenalan|reset|urutan|hapus|kirim|setuju|batal)\b)\S+/i;
+const MCP_READ_ALLOW_RE = /^[!\/]?(?:status|rekap|harian|progres|progress|mingguan|bulanan|stok|stock|saldo|stokmin|menipis|potongan|ba|site|cari|foto|izin|atp|rfs|mandor|selisih|log|mangkrak|catatan|pengingat|jadwal|belum|antrean|menu|bantu|bantuan|help|panduan|pagi|daftar|cek|info)(?:\s|$)|^[!\/]?(?:tagihan|bapekerjaan|tagihanmandor)(?:\s+(?!hapus\b).*)?$|^[!\/]?iris\s+(?:status|tes|test|model|kuota|bantuan|help)(?:\s|$)|^[!\/]?iris\s+(?!(?:kunci|on|off|nyala|mati|aktif|sapa|stiker|sticker|perkenalan|kenalan|reset|urutan|hapus|kirim|setuju|batal)\b)\S+/i;
 async function resolveChatJid(target) {
   const raw = String(target || '').trim();
   if (!raw) throw new Error('Parameter chat wajib diisi.');
