@@ -8,7 +8,7 @@ di commit yang sama dengan perubahannya. Repo ini publik: tanpa rahasia, nomor H
 <!-- LIVE:START -->
 | Project | Versi live | Waktu (WITA) | Commit | Keterangan |
 |---|---|---|---|---|
-| waspang | @178 | 2026-12-15 18:38 | 29b8625 | feat(iris): anti-double-submit daily report, ba lookup+creator, 2-way backup watchdog, sea |
+| waspang | @179 | 2026-12-15 18:40 | f6a963d | fix(waspang): allow authenticated MCP iris_cmd when mcpOwner is unset |
 | ftth | @284 | 2026-12-15 18:36 | 29b8625 | feat(iris): anti-double-submit daily report, ba lookup+creator, 2-way backup watchdog, sea |
 | gateway | @27 | 2026-12-15 18:20 | 18d8f56 | fix(log): harden logArsip rotation/dedup, track user in BA REGISTER, search LOG ARSIP in b |
 <!-- LIVE:END -->
@@ -274,6 +274,7 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 
 ## Riwayat deploy *(otomatis, terbaru di atas)*
 <!-- LOG:START -->
+- 2026-12-15 18:40 · **waspang @179** · f6a963d · fix(waspang): allow authenticated MCP iris_cmd when mcpOwner is unset · GitHub Actions
 - 2026-12-15 18:38 · **waspang @178** · 29b8625 · feat(iris): anti-double-submit daily report, ba lookup+creator, 2-way backup watchdog, sea · GitHub Actions
 - 2026-12-15 18:36 · **ftth @284** · 29b8625 · feat(iris): anti-double-submit daily report, ba lookup+creator, 2-way backup watchdog, sea · GitHub Actions
 - 2026-12-15 18:22 · **waspang @177** · afcec2b · chore(waspang): deploy hardened logArsip and LOG ARSIP botLog search · GitHub Actions
@@ -353,5 +354,4 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 - 2026-11-14 10:14 · **waspang @125** · 9436e11 · Merge pull request #106 from buanamenara/iris-ai-tanya · GitHub Actions
 - 2026-11-14 05:25 · **waspang @124** · 2ae7154 · Merge pull request #105 from buanamenara/panduan-baru · GitHub Actions
 - 2026-11-14 05:24 · **ftth @263** · 2ae7154 · Merge pull request #105 from buanamenara/panduan-baru · GitHub Actions
-- 2026-11-13 22:15 · **waspang @123** · 470de70 · Panel IRIS Gateway: LED per region (hijau tersambung, merah mati) · GitHub Actions
 <!-- LOG:END -->
