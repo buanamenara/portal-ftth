@@ -9,7 +9,7 @@ di commit yang sama dengan perubahannya. Repo ini publik: tanpa rahasia, nomor H
 | Project | Versi live | Waktu (WITA) | Commit | Keterangan |
 |---|---|---|---|---|
 | waspang | @177 | 2026-12-15 18:22 | afcec2b | chore(waspang): deploy hardened logArsip and LOG ARSIP botLog search |
-| ftth | @283 | 2026-12-15 18:19 | 18d8f56 | fix(log): harden logArsip rotation/dedup, track user in BA REGISTER, search LOG ARSIP in b |
+| ftth | @284 | 2026-12-15 18:36 | 29b8625 | feat(iris): anti-double-submit daily report, ba lookup+creator, 2-way backup watchdog, sea |
 | gateway | @27 | 2026-12-15 18:20 | 18d8f56 | fix(log): harden logArsip rotation/dedup, track user in BA REGISTER, search LOG ARSIP in b |
 <!-- LIVE:END -->
 
@@ -274,6 +274,7 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 
 ## Riwayat deploy *(otomatis, terbaru di atas)*
 <!-- LOG:START -->
+- 2026-12-15 18:36 · **ftth @284** · 29b8625 · feat(iris): anti-double-submit daily report, ba lookup+creator, 2-way backup watchdog, sea · GitHub Actions
 - 2026-12-15 18:22 · **waspang @177** · afcec2b · chore(waspang): deploy hardened logArsip and LOG ARSIP botLog search · GitHub Actions
 - 2026-12-15 18:21 · **waspang @176** · 18077d2 · memory: gateway @27 - fix(log): harden logArsip rotation/dedup, track user in BA REGISTER, · GitHub Actions
 - 2026-12-15 18:20 · **gateway @27** · 18d8f56 · fix(log): harden logArsip rotation/dedup, track user in BA REGISTER, search LOG ARSIP in b · GitHub Actions
@@ -353,5 +354,4 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 - 2026-11-14 05:24 · **ftth @263** · 2ae7154 · Merge pull request #105 from buanamenara/panduan-baru · GitHub Actions
 - 2026-11-13 22:15 · **waspang @123** · 470de70 · Panel IRIS Gateway: LED per region (hijau tersambung, merah mati) · GitHub Actions
 - 2026-11-13 21:21 · **waspang @122** · 462e158 · Grup WA per region (Pontianak): laporan, jadwal, dan perintah per grup · GitHub Actions
-- 2026-11-13 21:02 · **ftth @262** · e4ac434 · Merge pull request #99 from buanamenara/memori-merge · GitHub Actions
 <!-- LOG:END -->
