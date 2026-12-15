@@ -9,7 +9,7 @@ di commit yang sama dengan perubahannya. Repo ini publik: tanpa rahasia, nomor H
 | Project | Versi live | Waktu (WITA) | Commit | Keterangan |
 |---|---|---|---|---|
 | waspang | @175 | 2026-12-13 22:59 | d4208a2 | fix(waspang,wa-gateway): harden 2-way failover, dedup WA_CMD, fix waText/Supabase/gateway |
-| ftth | @282 | 2026-12-07 16:01 | 4099ddb | fix(all): resolve P1-P3 bugs from /boost audit across Waspang, FTTH & WA Gateway |
+| ftth | @283 | 2026-12-15 18:19 | 18d8f56 | fix(log): harden logArsip rotation/dedup, track user in BA REGISTER, search LOG ARSIP in b |
 | gateway | @26 | 2026-11-18 10:05 | 9156bdc | Merge pull request #126 from buanamenara/gateway-login-segar |
 <!-- LIVE:END -->
 
@@ -266,6 +266,7 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 
 ## Riwayat deploy *(otomatis, terbaru di atas)*
 <!-- LOG:START -->
+- 2026-12-15 18:19 · **ftth @283** · 18d8f56 · fix(log): harden logArsip rotation/dedup, track user in BA REGISTER, search LOG ARSIP in b · GitHub Actions
 - 2026-12-13 22:59 · **waspang @175** · d4208a2 · fix(waspang,wa-gateway): harden 2-way failover, dedup WA_CMD, fix waText/Supabase/gateway · GitHub Actions
 - 2026-12-07 17:18 · **waspang @173** · bb8b71b · feat(waspang): add chunked multi-photo upload (25+ photos), universal JPEG compression & a · GitHub Actions
 - 2026-12-07 16:01 · **ftth @282** · 4099ddb · fix(all): resolve P1-P3 bugs from /boost audit across Waspang, FTTH & WA Gateway · GitHub Actions
@@ -345,5 +346,4 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 - 2026-11-13 17:50 · **waspang @121** · e46b17e · Uji deploy lewat GitHub Actions (isi sama dengan @120) · GitHub Actions
 - 2026-11-13 17:23 · **waspang @120** · c7b8cf2 · Menu IRIS lewat polling WhatsApp (`!menu`, `menu admin`) · clasp laptop
 - 2026-11-13 17:07 · **waspang @119** · bfb9ecb · Pemulihan otomatis Daily Report & log foto (jurnal) · clasp laptop
-- 2026-11-13 16:54 · **waspang @118** · 75e50ba · Teks status "✅ Tidak ada error hari ini" · clasp laptop
 <!-- LOG:END -->
