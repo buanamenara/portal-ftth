@@ -987,7 +987,7 @@ function waCmdIsi_(p) {
       }
     }
   }
-  var owner = waOwner_(p.from), text = String(p.text || '').trim();
+  var owner = waOwner_(p.from) || (p.mcp === true && !String(p.from || '').trim()), text = String(p.text || '').trim();
   if (p.chat !== 'group' && !owner) return { status: 'success', reply: '' };
   var hadPrefix = text.charAt(0) === '!' || text.charAt(0) === '/';
   if (hadPrefix) text = text.slice(1).trim();
