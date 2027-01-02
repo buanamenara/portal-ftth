@@ -13,3 +13,4 @@
 - 2026-11-13 22:15 · **waspang @123** · 470de70 · Panel IRIS Gateway: LED per region (hijau tersambung, merah mati) · GitHub Actions
 - 2026-11-14 05:24 · **ftth @263** · 2ae7154 · Merge pull request #105 from buanamenara/panduan-baru · GitHub Actions
 - 2026-11-14 05:25 · **waspang @124** · 2ae7154 · Merge pull request #105 from buanamenara/panduan-baru · GitHub Actions
+- 2026-11-14 10:14 · **waspang @125** · 9436e11 · Merge pull request #106 from buanamenara/iris-ai-tanya · GitHub Actions

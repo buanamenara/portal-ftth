@@ -8,7 +8,7 @@ di commit yang sama dengan perubahannya. Repo ini publik: tanpa rahasia, nomor H
 <!-- LIVE:START -->
 | Project | Versi live | Waktu (WITA) | Commit | Keterangan |
 |---|---|---|---|---|
-| waspang | @179 | 2026-12-15 18:40 | f6a963d | fix(waspang): allow authenticated MCP iris_cmd when mcpOwner is unset |
+| waspang | @180 | 2027-01-02 16:43 | b1d587f | memory: gateway @28 - feat(portal): BMI Pro Max v5 UI/UX upgrade, dark mode, WCAG 2.2 AA & |
 | ftth | @285 | 2027-01-02 16:41 | 39911ad | feat(portal): BMI Pro Max v5 UI/UX upgrade, dark mode, WCAG 2.2 AA & data-safety hardening |
 | gateway | @28 | 2027-01-02 16:42 | 39911ad | feat(portal): BMI Pro Max v5 UI/UX upgrade, dark mode, WCAG 2.2 AA & data-safety hardening |
 <!-- LIVE:END -->
@@ -280,6 +280,7 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 
 ## Riwayat deploy *(otomatis, terbaru di atas)*
 <!-- LOG:START -->
+- 2027-01-02 16:43 · **waspang @180** · b1d587f · memory: gateway @28 - feat(portal): BMI Pro Max v5 UI/UX upgrade, dark mode, WCAG 2.2 AA & · GitHub Actions
 - 2027-01-02 16:42 · **gateway @28** · 39911ad · feat(portal): BMI Pro Max v5 UI/UX upgrade, dark mode, WCAG 2.2 AA & data-safety hardening · GitHub Actions
 - 2027-01-02 16:41 · **ftth @285** · 39911ad · feat(portal): BMI Pro Max v5 UI/UX upgrade, dark mode, WCAG 2.2 AA & data-safety hardening · GitHub Actions
 - 2026-12-15 18:40 · **waspang @179** · f6a963d · fix(waspang): allow authenticated MCP iris_cmd when mcpOwner is unset · GitHub Actions
@@ -359,5 +360,4 @@ URL web app tetap: `https://script.google.com/macros/s/<deploymentId>/exec`. Dep
 - 2026-11-14 11:08 · **waspang @128** · c5b6b3c · Merge pull request #110 from buanamenara/iris-sapa · GitHub Actions
 - 2026-11-14 10:41 · **waspang @127** · 629d071 · Merge pull request #108 from buanamenara/iris-judul · GitHub Actions
 - 2026-11-14 10:31 · **waspang @126** · d1d2aee · Merge pull request #107 from buanamenara/iris-teks-rapi · GitHub Actions
-- 2026-11-14 10:14 · **waspang @125** · 9436e11 · Merge pull request #106 from buanamenara/iris-ai-tanya · GitHub Actions
 <!-- LOG:END -->
