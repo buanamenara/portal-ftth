@@ -1,13 +1,14 @@
 {
-  "name": "FTTH Project Control Portal",
-  "short_name": "Portal FTTH",
-  "description": "Upload BOQ dan BA Material FTTH",
+  "id": "./",
+  "name": "FTTH Project Control Portal - BMI",
+  "short_name": "Portal BMI",
+  "description": "Portal Kontrol Proyek FTTH, Warehouse BA Material, dan Laporan Harian Waspang PT Buana Menara Indonesia",
   "lang": "id",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#FBF7EE",
-  "theme_color": "#000000",
+  "background_color": "#0A0B0E",
+  "theme_color": "#0A0B0E",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }

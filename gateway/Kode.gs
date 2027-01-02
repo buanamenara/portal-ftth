@@ -34,29 +34,35 @@ var CONFIG = {
 };
 
 function doGet(e) {
-  // Dipanggil server Portal FTTH / Waspang (UrlFetchApp) untuk menukar tiket dengan username, role dan nama. Tiket langsung dihapus.
+  // Dipanggil server Portal FTTH / Waspang (UrlFetchApp) untuk menukar tiket dengan username, role dan nama. Tiket langsung dihapus secara atomik.
   if (e && e.parameter && e.parameter.sso_verify) {
     var t = String(e.parameter.sso_verify), out = { ok: false };
     if (/^[A-Za-z0-9]{32,80}$/.test(t)) {
-      var cache = CacheService.getScriptCache(), v = cache.get('tk_' + t);
-      if (v) {
-        cache.remove('tk_' + t);
-        // Tiket menyimpan username, role dan nama sejak dibuat (tanpa membaca sheet USERS lagi, supaya portal cepat terbuka).
-        var info = null;
-        try { info = JSON.parse(v); } catch (err) { /* tiket versi lama: hanya username */ }
-        if (info && info.u) {
-          out = { ok: true, username: info.u, role: info.role || '', name: info.name || '' };
-        } else {
-          var r = findUser_(v);
-          out = { ok: true, username: v, role: r ? String(r[3]).trim().toLowerCase() : '', name: r ? String(r[2]).trim() : '' };
+      var lock = LockService.getScriptLock(), locked = false;
+      try { locked = lock.tryLock(3000); } catch (le) {}
+      try {
+        var cache = CacheService.getScriptCache(), v = cache.get('tk_' + t);
+        if (v) {
+          cache.remove('tk_' + t);
+          // Tiket menyimpan username, role dan nama sejak dibuat (tanpa membaca sheet USERS lagi, supaya portal cepat terbuka).
+          var info = null;
+          try { info = JSON.parse(v); } catch (err) { /* tiket versi lama: hanya username */ }
+          if (info && info.u) {
+            out = { ok: true, username: info.u, role: info.role || '', name: info.name || '' };
+          } else {
+            var r = findUser_(v);
+            out = { ok: true, username: v, role: r ? String(r[3]).trim().toLowerCase() : '', name: r ? String(r[2]).trim() : '' };
+          }
         }
+      } finally {
+        if (locked) { try { lock.releaseLock(); } catch (re) {} }
       }
     }
     return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
   }
   return HtmlService.createHtmlOutputFromFile('Form')
     .setTitle('FTTH Project Control Portal - Buana Menara Indonesia')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
@@ -98,24 +104,34 @@ function randomId_() { return Utilities.getUuid().replace(/-/g, '') + Utilities.
 // Dipanggil dari halaman: google.script.run.loginUser(username, password).
 // Password dibandingkan persis seperti di Portal FTTH; username tidak peka huruf besar/kecil.
 function loginUser(username, password) {
+  var unameRaw = String(username || '').trim();
   var pass = String(password || '');
-  if (!String(username || '').trim() || !pass) throw new Error('Username dan password wajib diisi.');
+  if (!unameRaw || !pass) throw new Error('Username dan password wajib diisi.');
+  var cache = CacheService.getScriptCache();
+  var rlKey = 'gw_fail_' + unameRaw.toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 48);
+  var fails = Number(cache.get(rlKey) || 0);
+  if (fails >= 8) {
+    Utilities.sleep(1500);
+    throw new Error('Terlalu banyak percobaan gagal. Coba lagi dalam 5 menit.');
+  }
   // Login selalu membaca sheet USERS langsung (bukan cache 5 menit), supaya password baru dan akun nonaktif langsung berlaku.
-  var r = findUser_(username, true);
+  var r = findUser_(unameRaw, true);
   var aktif = r && (String(r[5]).trim().toLowerCase() || 'aktif') !== 'nonaktif';
   if (r && String(r[1]) === pass && aktif) {
+    try { cache.remove(rlKey); } catch (e) {}
     var role = String(r[3]).trim().toLowerCase(), name = String(r[2]).trim() || String(r[0]).trim();
     if (!(CONFIG.ROLE_PORTALS[role] || []).length) {
       logGateway_(name, role, 'Login gagal', 'role belum diberi akses portal');
       throw new Error('Role "' + role + '" belum diberi akses portal. Hubungi admin.');
     }
     var sid = randomId_();
-    CacheService.getScriptCache().put('sid_' + sid, String(r[0]).trim(), CONFIG.SESSION_TTL);
+    cache.put('sid_' + sid, String(r[0]).trim(), CONFIG.SESSION_TTL);
     logGateway_(name, role, 'Login', String(r[0]).trim());
     return { sid: sid, name: name, role: role, area: String(r[4]).trim() };
   }
+  try { cache.put(rlKey, String(fails + 1), 300); } catch (e) {}
   // Password yang diketik tidak pernah dicatat; hanya username dan alasannya.
-  logGateway_(String(username).trim().slice(0, 60), r ? String(r[3]).trim().toLowerCase() : '', 'Login gagal',
+  logGateway_(unameRaw.slice(0, 60), r ? String(r[3]).trim().toLowerCase() : '', 'Login gagal',
     !r ? 'username tidak terdaftar' : (!aktif ? 'akun nonaktif' : 'password salah'));
   Utilities.sleep(1500);   // memperlambat tebak-tebakan password
   throw new Error('Username atau password salah.');
@@ -248,19 +264,27 @@ function logGateway_(user, peran, aksi, detail) {
 function portalLinks(sid) {
   var cache = CacheService.getScriptCache();
   var uname = /^[A-Za-z0-9]{32,80}$/.test(String(sid || '')) ? cache.get('sid_' + sid) : null;
-  var r = uname ? findUser_(uname) : null;
-  if (!r || (String(r[5]).trim().toLowerCase() || 'aktif') === 'nonaktif') throw new Error('Sesi habis. Silakan login lagi.');
+  // Baca status user segar agar akun yang baru dinonaktifkan atau diubah role-nya langsung berlaku.
+  var r = uname ? findUser_(uname, true) : null;
+  if (!r || (String(r[5]).trim().toLowerCase() || 'aktif') === 'nonaktif') {
+    if (uname) { try { cache.remove('sid_' + sid); } catch (e) {} }
+    throw new Error('Sesi habis. Silakan login lagi.');
+  }
   var role = String(r[3]).trim().toLowerCase(), keys = CONFIG.ROLE_PORTALS[role] || [];
   var info = JSON.stringify({ u: String(uname), role: role, name: String(r[2]).trim() });
-  return keys.map(function (k) {
-    var p = CONFIG.PORTALS[k], href = CONFIG.SHELL_URL + '?p=' + k;
+  var out = [];
+  for (var i = 0; i < keys.length; i++) {
+    var k = keys[i], p = CONFIG.PORTALS[k];
+    if (!p) continue;
+    var href = CONFIG.SHELL_URL + '?p=' + k;
     if (p.sso) {
       var t = randomId_();
       cache.put('tk_' + t, info, CONFIG.TICKET_TTL);
       href += '&t=' + t;
     }
-    return { key: k, title: p.title, desc: p.desc, href: href };
-  });
+    out.push({ key: k, title: p.title, desc: p.desc, href: href });
+  }
+  return out;
 }
 
 var RPC_ALLOWLIST_ = {

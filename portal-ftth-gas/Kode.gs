@@ -49,7 +49,7 @@ var DESIGNATOR_MAP = [
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Form')
     .setTitle('Portal FTTH - Buana Menara Indonesia')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);   // boleh disematkan di Google Sites (banner Google tidak muncul di dalam iframe)
 }
 
@@ -309,6 +309,7 @@ function boqLocate_(target, siteName, keterangan) {
 
   var lastCol = sheet.getLastColumn();
   var lastRow = sheet.getLastRow();
+  if (lastRow < 1 || lastCol < 1) throw new Error('Sheet "' + cfg.sheetName + '" masih kosong.');
   var allValues = sheet.getRange(1, 1, lastRow, lastCol).getValues();
   var nameIdx = cfg.nameCol - 1;
   var sowIdx = cfg.sowCol - 1;
@@ -351,7 +352,8 @@ function boqLocate_(target, siteName, keterangan) {
   if (targetRow === -1) {
     created = true;
     var r3 = dataStart;
-    while (r3 < allValues.length && normalizeText_(allValues[r3][nameIdx]) !== '') r3++;
+    var nameFormulas = sheet.getRange(1, cfg.nameCol, lastRow, 1).getFormulas();
+    while (r3 < allValues.length && (normalizeText_(allValues[r3][nameIdx]) !== '' || (nameFormulas[r3] && nameFormulas[r3][0]))) r3++;
     targetRow = r3;
   }
   return { cfg: cfg, sheet: sheet, allValues: allValues, colMap: colMap, targetRow: targetRow, sheetRow: targetRow + 1, created: created };
@@ -366,10 +368,12 @@ function writeToSheet_(target, siteName, keterangan, results, pic) {
   var created = loc.created;
   var sheetRow = loc.sheetRow;
   // Name/SOW hanya ditulis untuk baris baru. Di WAREHOUSE dan OPNAME kolom Name berisi rumus ke DRAWING
-  // (=DRAWING!$A..), jadi baris yang sudah ada tidak boleh ditimpa.
+  // (=DRAWING!$A..), jadi baris yang sudah ada atau memiliki rumus tidak boleh ditimpa.
   if (created) {
-    sheet.getRange(sheetRow, cfg.nameCol).setValue(siteName);
-    sheet.getRange(sheetRow, cfg.sowCol).setValue(keterangan);
+    var nameCell = sheet.getRange(sheetRow, cfg.nameCol);
+    if (!nameCell.getFormula()) nameCell.setValue(siteName);
+    var sowCell = sheet.getRange(sheetRow, cfg.sowCol);
+    if (!sowCell.getFormula()) sowCell.setValue(keterangan);
   }
   if (cfg.picCol && pic) sheet.getRange(sheetRow, cfg.picCol).setValue(pic);
 
@@ -1161,7 +1165,7 @@ function saveBa_(base64Data, fileName, data) {
     items.forEach(function (it) {
       if (it.desig) sums[it.desig] = (sums[it.desig] || 0) + it.qty;
       else lain.push(it.nama + ' x' + it.qty);
-      if (it.ket) kets.push(it.nama + ': ' + it.ket);
+      if (it.ket) kets.push((it.desig || it.nama) + ': ' + it.ket);
     });
     C.desig.forEach(function (nm, k) {
       if (sums[nm] !== undefined) row[BA_COL.FIRSTDESIG - 1 + k] = sums[nm];
@@ -1671,7 +1675,7 @@ function setupRpm_() {
   var sr = ss.getSheetByName(SARAN_SH) || ss.insertSheet(SARAN_SH);
   ss.getSheets().forEach(function (s) {
     var n = s.getName();
-    if (n !== RPM_SH_BA && n !== RPM_SH_REKAP && n !== RPM_SH_SET && n !== SARAN_SH) ss.deleteSheet(s);
+    if (n !== RPM_SH_BA && n !== RPM_SH_REKAP && n !== RPM_SH_SET && n !== SARAN_SH && n !== USERS_SHEET_NAME_ && n !== ATP_SHEET_NAME) ss.deleteSheet(s);
   });
   rpmStyleBa_(ba);
   rpmStyleSet_(st);
@@ -2036,7 +2040,9 @@ function rpmCreate_(data) {
     try { DriveApp.getFileById(docId).setTrashed(true); } catch (e) { /* abaikan */ }
 
     var row = [idBa, serial, d.site, d.sow, d.jenis, d.judul, d.progres, d.mandor, d.rpm, d.pm, d.photoBlobs.length, new Date(), fileName, '', file.getId()];
-    var start = Math.max(last, 4) + 1;
+    // Baca ulang getLastRow() tepat sebelum menulis agar baris baru yang masuk saat pembuatan PDF tidak pernah tertimpa.
+    SpreadsheetApp.flush();
+    var start = Math.max(sh.getLastRow(), 4) + 1;
     if (start > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 50);
     sh.getRange(start, 1, 1, RPM_HEAD.length).setValues([row]);
     sh.getRange(start, RPM_C.LINK).setRichTextValue(SpreadsheetApp.newRichTextValue().setText('Buka PDF').setLinkUrl(file.getUrl()).build());
@@ -4526,77 +4532,125 @@ function adminAddUser(code, data) {
   if (!/^[A-Za-z0-9_.]{3,30}$/.test(username)) throw new Error('Username hanya boleh huruf, angka, titik, underscore (3-30 karakter).');
   var password = String(data.password || '');
   if (password.length < 4) throw new Error('Password minimal 4 karakter.');
-    var role = (data.role === 'rpm') ? 'rpm' : (data.role === 'waspang' ? 'waspang' : (data.role === 'koordinator' ? 'koordinator' : 'admin'));
+  var role = (data.role === 'rpm') ? 'rpm' : (data.role === 'waspang' ? 'waspang' : (data.role === 'koordinator' ? 'koordinator' : 'admin'));
   var nama = String(data.nama || '').trim() || username;
   var area = String(data.area || '').trim();
-  usersReset_();
-  var sh = ensureUsersSheet_();
-  var existing = usersAll_();
-  if (existing.some(function (u) { return u.username.toLowerCase() === username.toLowerCase(); })) throw new Error('Username sudah dipakai.');
-  sh.appendRow([username, password, nama, role, area, 'aktif']);
-  usersReset_();
-  logHistory_('Portal', logUser_(code), logRole_(code), 'Tambah User', username + ' (role: ' + role + ')');
+  var actorUser = logUser_(code), actorRole = logRole_(code);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    usersReset_();
+    var sh = ensureUsersSheet_();
+    var existing = usersAll_();
+    if (existing.some(function (u) { return u.username.toLowerCase() === username.toLowerCase(); })) throw new Error('Username sudah dipakai.');
+    sh.appendRow([username, password, nama, role, area, 'aktif']);
+    SpreadsheetApp.flush();
+    usersReset_();
+  } finally {
+    lock.releaseLock();
+  }
+  logHistory_('Portal', actorUser, actorRole, 'Tambah User', username + ' (role: ' + role + ')');
   return { ok: true };
 }
 function adminUpdateUser(code, username, data) {
   requireAdmin_(code);
   data = data || {};
-  usersReset_();
-  var sh = ensureUsersSheet_();
-  var users = usersAll_();
-  var target = users.filter(function (u) { return u.username.toLowerCase() === String(username || '').trim().toLowerCase(); })[0];
-  if (!target) throw new Error('User tidak ditemukan.');
-  var nama = data.nama != null ? String(data.nama).trim() : target.nama;
+  var actorUser = logUser_(code), actorRole = logRole_(code);
+  var savedUsername = '', savedRole = '', savedStatus = '';
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    usersReset_();
+    var sh = ensureUsersSheet_();
+    var users = usersAll_();
+    var target = users.filter(function (u) { return u.username.toLowerCase() === String(username || '').trim().toLowerCase(); })[0];
+    if (!target) throw new Error('User tidak ditemukan.');
+    var nama = data.nama != null ? String(data.nama).trim() : target.nama;
     var role = /^(rpm|admin|waspang|koordinator)$/.test(String(data.role || '')) ? String(data.role) : target.role;
-  var area = data.area != null ? String(data.area).trim() : target.area;
-  var status = data.status === 'nonaktif' ? 'nonaktif' : (data.status === 'aktif' ? 'aktif' : target.status);
-  sh.getRange(target.row, 3, 1, 4).setValues([[nama, role, area, status]]);
-  usersReset_();
-  logHistory_('Portal', logUser_(code), logRole_(code), 'Edit User', target.username + ' (role: ' + role + ', status: ' + status + ')');
+    var area = data.area != null ? String(data.area).trim() : target.area;
+    var status = data.status === 'nonaktif' ? 'nonaktif' : (data.status === 'aktif' ? 'aktif' : target.status);
+    sh.getRange(target.row, 3, 1, 4).setValues([[nama, role, area, status]]);
+    SpreadsheetApp.flush();
+    usersReset_();
+    savedUsername = target.username; savedRole = role; savedStatus = status;
+  } finally {
+    lock.releaseLock();
+  }
+  logHistory_('Portal', actorUser, actorRole, 'Edit User', savedUsername + ' (role: ' + savedRole + ', status: ' + savedStatus + ')');
   return { ok: true };
 }
 function adminResetPassword(code, username, newPassword) {
   requireAdmin_(code);
   var password = String(newPassword || '');
   if (password.length < 4) throw new Error('Password minimal 4 karakter.');
-  usersReset_();
-  var sh = ensureUsersSheet_();
-  var users = usersAll_();
-  var target = users.filter(function (u) { return u.username.toLowerCase() === String(username || '').trim().toLowerCase(); })[0];
-  if (!target) throw new Error('User tidak ditemukan.');
-  sh.getRange(target.row, 2, 1, 1).setValue(password);
-  usersReset_();
-  logHistory_('Portal', logUser_(code), logRole_(code), 'Reset Password', target.username);
+  var actorUser = logUser_(code), actorRole = logRole_(code), savedUsername = '';
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    usersReset_();
+    var sh = ensureUsersSheet_();
+    var users = usersAll_();
+    var target = users.filter(function (u) { return u.username.toLowerCase() === String(username || '').trim().toLowerCase(); })[0];
+    if (!target) throw new Error('User tidak ditemukan.');
+    sh.getRange(target.row, 2, 1, 1).setValue(password);
+    SpreadsheetApp.flush();
+    usersReset_();
+    savedUsername = target.username;
+  } finally {
+    lock.releaseLock();
+  }
+  logHistory_('Portal', actorUser, actorRole, 'Reset Password', savedUsername);
   return { ok: true };
 }
 function adminDeleteUser(code, username) {
   requireAdmin_(code);
   var caller = userByCode_(code);
   if (caller && caller.username.toLowerCase() === String(username || '').trim().toLowerCase()) throw new Error('Tidak bisa menghapus akun sendiri yang sedang login.');
-  usersReset_();
-  var sh = ensureUsersSheet_();
-  var users = usersAll_();
-  var target = users.filter(function (u) { return u.username.toLowerCase() === String(username || '').trim().toLowerCase(); })[0];
-  if (!target) throw new Error('User tidak ditemukan.');
-  sh.deleteRow(target.row);
-  usersReset_();
-  logHistory_('Portal', logUser_(code), logRole_(code), 'Hapus User', target.username);
+  var actorUser = logUser_(code), actorRole = logRole_(code), savedUsername = '';
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    usersReset_();
+    var sh = ensureUsersSheet_();
+    var users = usersAll_();
+    var target = users.filter(function (u) { return u.username.toLowerCase() === String(username || '').trim().toLowerCase(); })[0];
+    if (!target) throw new Error('User tidak ditemukan.');
+    sh.deleteRow(target.row);
+    SpreadsheetApp.flush();
+    usersReset_();
+    savedUsername = target.username;
+  } finally {
+    lock.releaseLock();
+  }
+  logHistory_('Portal', actorUser, actorRole, 'Hapus User', savedUsername);
   return { ok: true };
 }
 // Ubah password sendiri (self-service): semua role boleh, wajib tahu password lama. Beda dari adminResetPassword
 // (khusus RPM, tanpa perlu tahu password lama) yang dipakai RPM untuk mengatur ulang password user lain.
 function changeMyPassword(code, oldPassword, newPassword) {
   requireAccess_(code);
-  var u = userByCode_(code);
-  if (String(oldPassword || '') !== u.password) { Utilities.sleep(1000); throw new Error('Password lama salah.'); }
+  var caller = userByCode_(code);
+  if (!caller) throw new Error('Sesi berakhir.');
+  if (String(oldPassword || '') !== caller.password) { Utilities.sleep(1000); throw new Error('Password lama salah.'); }
   var newPass = String(newPassword || '');
   if (newPass.length < 4) throw new Error('Password baru minimal 4 karakter.');
-  usersReset_();
-  var sh = ensureUsersSheet_();
-  sh.getRange(u.row, 2, 1, 1).setValue(newPass);
-  usersReset_();
-  logHistory_('Portal', logUser_(code), logRole_(code), 'Ubah Password Sendiri', u.username);
-  return { ok: true };
+  var actorUser = logUser_(code), actorRole = logRole_(code), wantUname = caller.username.toLowerCase();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    usersReset_();
+    var sh = ensureUsersSheet_();
+    var fresh = usersAll_().filter(function (x) { return x.username.toLowerCase() === wantUname; })[0];
+    if (!fresh) throw new Error('User tidak ditemukan.');
+    if (String(oldPassword || '') !== fresh.password) { Utilities.sleep(1000); throw new Error('Password lama salah.'); }
+    sh.getRange(fresh.row, 2, 1, 1).setValue(newPass);
+    SpreadsheetApp.flush();
+    usersReset_();
+  } finally {
+    lock.releaseLock();
+  }
+  logHistory_('Portal', actorUser, actorRole, 'Ubah Password Sendiri', caller.username);
+  return { ok: true, username: caller.username };
 }
 
 function getLogoDataUri() { return getLogoDataUri_(); }   // hanya logo, tidak sensitif (tampil di layar masuk)
@@ -5718,8 +5772,9 @@ function extractBaText(code, struct) { requireAccess_(code); return extractBaTex
 function saveBa(code, base64Data, fileName, data) {
   requireAccess_(code);
   var res = saveBa_(base64Data, fileName, data);
+  var nomorLog = (res && res.nomorBa) || (data && (data.nomor || data.nomorBa)) || '';
   if (res && res.ok) logHistory_('Portal', logUser_(code), logRole_(code), 'Submit BA Transaksi',
-    (data && data.name || '') + ' - ' + (res.idBa || '') + (res.nomorBa ? ' (' + res.nomorBa + ')' : ''));
+    (data && data.name || '') + ' - ' + (res.idBa || '') + (nomorLog ? ' (' + nomorLog + ')' : ''));
   return res;
 }
 function getBaHistory(code) { requireAccess_(code); return getBaHistory_(''); }
@@ -5793,7 +5848,7 @@ function saveMasuk_(data) {
     items.forEach(function (it) {
       if (it.desig) sums[it.desig] = (sums[it.desig] || 0) + it.qty;
       else lain.push(it.nama + ' x' + it.qty);
-      if (it.ket) kets.push(it.nama + ': ' + it.ket);
+      if (it.ket) kets.push((it.desig || it.nama) + ': ' + it.ket);
     });
     C.desig.forEach(function (nm, k) {
       if (sums[nm] !== undefined) row[BA_COL.FIRSTDESIG - 1 + k] = sums[nm];
@@ -6848,6 +6903,8 @@ function atpPreview_(data) {
 function atpSyncDataBaseBatch_(sites) {
   var warnings = [];
   if (!sites || !sites.length) return { ok: true, rows: 0, warnings: warnings };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
   try {
     var db = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('DATA BASE');
     if (!db) return { ok: false, rows: 0, warnings: ['Sheet DATA BASE tidak ditemukan; ATP Start/RECTI Start tidak terisi otomatis.'] };
@@ -6895,6 +6952,8 @@ function atpSyncDataBaseBatch_(sites) {
     return { ok: warnings.length === 0, rows: updated, warnings: warnings };
   } catch (e) {
     return { ok: false, rows: 0, warnings: ['Gagal mengisi ATP Start/RECTI Start otomatis: ' + e] };
+  } finally {
+    lock.releaseLock();
   }
 }
 function atpSyncDataBase_(clusterName, isoDate) {
@@ -7133,7 +7192,7 @@ function setupBaGudang_() {
   var rg = ss.getSheetByName(BAG_SH_REG) || ss.insertSheet(BAG_SH_REG);
   ss.getSheets().forEach(function (s) {
     var n = s.getName();
-    if (n !== BAG_SH_SET && n !== BAG_SH_MAN && n !== BAG_SH_REG) ss.deleteSheet(s);
+    if (n !== BAG_SH_SET && n !== BAG_SH_MAN && n !== BAG_SH_REG && n !== RKG_DATA && n !== REKAP_SHEET_NAME) ss.deleteSheet(s);
   });
   bagStyleSet_(st);
   bagStyleMan_(mn);
@@ -7442,11 +7501,30 @@ function bagBuildDoc_(d, nomor) {
 }
 
 // ---------- Membuat BA ----------
-function bagMarkFail_(reg, rowNo, msg) {
+function bagFindRegRow_(reg, nomor, fallbackRow) {
   try {
-    reg.getRange(rowNo, BAG_RC.STATUS).setValue('GAGAL');
-    reg.getRange(rowNo, BAG_RC.CATATAN).setValue(String(msg).slice(0, 300));
+    var last = reg.getLastRow();
+    if (last >= BAG_FIRST) {
+      if (fallbackRow >= BAG_FIRST && fallbackRow <= last && String(reg.getRange(fallbackRow, BAG_RC.NOMOR).getValue()) === nomor) {
+        return fallbackRow;
+      }
+      var vals = reg.getRange(BAG_FIRST, BAG_RC.NOMOR, last - BAG_FIRST + 1, 1).getValues();
+      for (var i = vals.length - 1; i >= 0; i--) {
+        if (String(vals[i][0]) === nomor) return BAG_FIRST + i;
+      }
+    }
+  } catch (e) {}
+  return fallbackRow;
+}
+function bagMarkFail_(reg, rowNo, nomor, msg) {
+  var lock = LockService.getScriptLock(), locked = false;
+  try { locked = lock.tryLock(10000); } catch (le) {}
+  try {
+    var rTarget = nomor ? bagFindRegRow_(reg, nomor, rowNo) : rowNo;
+    reg.getRange(rTarget, BAG_RC.STATUS).setValue('GAGAL');
+    reg.getRange(rTarget, BAG_RC.CATATAN).setValue(String(msg).slice(0, 300));
   } catch (e) { /* abaikan */ }
+  finally { if (locked) { try { lock.releaseLock(); } catch (re) {} } }
 }
 
 function bagCreate_(data, scope, oleh) {
@@ -7480,22 +7558,27 @@ function bagCreate_(data, scope, oleh) {
     var b64 = Utilities.base64Encode(pdf.getBytes());
     var res = saveBa_(b64, fileName, { jenis: d.jenis, tanggal: d.tanggal, jam: d.jam, name: d.site, sow: d.sow, mandor: d.mandor, gudang: d.gudang, items: d.items, nomor: nomor });
     if (res && res.duplicate) throw new Error('BA yang persis sama (site, SOW, tanggal, jam, jenis, kategori, mandor, dan isi material) sudah ada dengan ID ' + res.idBa + '. Ubah jam atau isinya bila ini BA yang berbeda.');
-    reg.getRange(rowNo, BAG_RC.IDBA).setValue(res.idBa);
-    reg.getRange(rowNo, BAG_RC.FILE).setValue(fileName);
-    reg.getRange(rowNo, BAG_RC.LINK).setRichTextValue(SpreadsheetApp.newRichTextValue().setText('Buka PDF').setLinkUrl(res.fileUrl).build());
-    reg.getRange(rowNo, BAG_RC.FILEID).setValue(res.fileId || '');
-    reg.getRange(rowNo, BAG_RC.STATUS).setValue('OK');
-    // mandor baru masuk ke daftar
-    var man = bagMandors_(), list = man[regionKey_(d.region)] || [];
-    if (list.indexOf(d.mandor) < 0) {
-      var ms = bagSheet_(ss, BAG_SH_MAN), r0 = BAG_FIRST;
-      while (baClean_(ms.getRange(r0, 2).getValue())) r0++;
-      ms.getRange(r0, 1, 1, 2).setValues([[d.region, d.mandor]]);
+    // Kunci ulang saat memperbarui REGISTER & MANDOR agar pergeseran baris selama pembuatan PDF tidak menimpa baris lain.
+    lock.waitLock(30000);
+    try {
+      var rTarget = bagFindRegRow_(reg, nomor, rowNo);
+      reg.getRange(rTarget, BAG_RC.IDBA).setValue(res.idBa);
+      reg.getRange(rTarget, BAG_RC.FILE).setValue(fileName);
+      reg.getRange(rTarget, BAG_RC.LINK).setRichTextValue(SpreadsheetApp.newRichTextValue().setText('Buka PDF').setLinkUrl(res.fileUrl).build());
+      reg.getRange(rTarget, BAG_RC.FILEID).setValue(res.fileId || '');
+      reg.getRange(rTarget, BAG_RC.STATUS).setValue('OK');
+      var man = bagMandors_(), list = man[regionKey_(d.region)] || [];
+      if (list.indexOf(d.mandor) < 0) {
+        var ms = bagSheet_(ss, BAG_SH_MAN), r0 = Math.max(ms.getLastRow() + 1, BAG_FIRST);
+        ms.getRange(r0, 1, 1, 2).setValues([[d.region, d.mandor]]);
+      }
+      SpreadsheetApp.flush();
+    } finally {
+      lock.releaseLock();
     }
-    SpreadsheetApp.flush();
     return { ok: true, nomor: nomor, idBa: res.idBa, fileName: fileName, fileUrl: res.fileUrl, fileId: res.fileId || '', pdf: b64, rows: d.items.length, region: d.region, site: d.site, sow: d.sow, jenis: d.jenis, kategori: d.kategori };
   } catch (e) {
-    bagMarkFail_(reg, rowNo, e && e.message ? e.message : e);
+    bagMarkFail_(reg, rowNo, nomor, e && e.message ? e.message : e);
     throw e;
   }
 }
@@ -7762,14 +7845,20 @@ function kirimSaran(code, data) {
   var peran = roleOf_(code) === 'rpm' ? 'RPM' : (scopeOf_(code) ? 'Region ' + scopeOf_(code) : 'Admin');
 
   var ss = rpmSs_();
-  var sh = ss.getSheetByName(SARAN_SH);
-  if (!sh) { sh = ss.insertSheet(SARAN_SH); rpmStyleSaran_(sh); }
   var tz = senderTz_(data, ss.getSpreadsheetTimeZone()), now = new Date();
-  var row = Math.max(sh.getLastRow() + 1, 5);
-  sh.getRange(row, 1, 1, 6).setValues([[now, Utilities.formatDate(now, tz.id, 'HH:mm') + ' ' + tz.label, peran, nama, pesan, 'Baru']]);
-  sh.getRange(row, 1).setNumberFormat('dd mmm yyyy');
-  sh.getRange(row, 1, 1, 6).setVerticalAlignment('middle').setWrap(true);
-  SpreadsheetApp.flush();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = ss.getSheetByName(SARAN_SH);
+    if (!sh) { sh = ss.insertSheet(SARAN_SH); rpmStyleSaran_(sh); }
+    var row = Math.max(sh.getLastRow() + 1, 5);
+    sh.getRange(row, 1, 1, 6).setValues([[now, Utilities.formatDate(now, tz.id, 'HH:mm') + ' ' + tz.label, peran, nama, pesan, 'Baru']]);
+    sh.getRange(row, 1).setNumberFormat('dd mmm yyyy');
+    sh.getRange(row, 1, 1, 6).setVerticalAlignment('middle').setWrap(true);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
   // Masukan boleh tanpa nama: log hanya memakai nama yang diketik, tanpa isi pesan (isi ada di tab KRITIK DAN SARAN).
   logHistory_('Portal', nama || '(tanpa nama)', peran, 'Kirim Kritik & Saran', '');
   return { ok: true };
@@ -8279,6 +8368,7 @@ function getCheckpointData(code) { requireAccess_(code); return getCheckpointDat
 
 /* Kurva S per region untuk Beranda (semua peran, sesuai area akun). Sumber: DATA BASE, SOW Cluster, HP RFS per bulan. */
 function getSCurveData(code) {
+  requireAccess_(code);
   try {
     return buildSCurveData_(code);
   } catch (e) {
@@ -8401,7 +8491,7 @@ function buildSCurveData_(code) {
       if (!pctRaw.hasOwnProperty(rg)) pctRaw[rg] = { total: 0, permit: 0, inst: 0, ba: 0 };
       pctRaw[rg].total++;
       if (String(rows[q][col.permit]).trim().toLowerCase() === 'approved') pctRaw[rg].permit++;
-      if (String(rows[q][col.impl]).trim().toLowerCase() === 'rfs') pctRaw[rg].inst++;
+      if (String(rows[q][col.impl]).trim().toLowerCase().indexOf('rfs') > -1) pctRaw[rg].inst++;
       if (rows[q][col.ba] === true || String(rows[q][col.ba]).trim().toLowerCase() === 'true') pctRaw[rg].ba++;
     }
     res.areaPct = {};
@@ -8415,19 +8505,21 @@ function buildSCurveData_(code) {
       };
     });
   }
-  // Daftar site untuk pop-up "Perlu Perhatian": permit belum Approved dan instalasi On Going
+  // Daftar site untuk pop-up "Perlu Perhatian": permit belum Approved, instalasi On Going, dan siap mulai instalasi
   if (col.name !== undefined && col.permit !== undefined && col.impl !== undefined) {
-    res.alertSites = { permit: [], inst: [] };
+    res.alertSites = { permit: [], inst: [], ready: [] };
     for (var z = 0; z < rows.length; z++) {
       var nmz = String(rows[z][col.name]).trim();
       if (!nmz) continue;
       if (rkScope && regionKey_(String(rows[z][col.region]).trim()) !== rkScope) continue;
       var pz = String(rows[z][col.permit]).trim();
       var iz = String(rows[z][col.impl]).trim();
+      var pzl = pz.toLowerCase(), izl = iz.toLowerCase();
       var rgz = String(rows[z][col.region]).trim();
       var sowz = String(rows[z][col.sow]).trim();
-      if (pz.toLowerCase() !== 'approved') res.alertSites.permit.push({ name: nmz, region: rgz, sow: sowz, status: pz || 'Belum ada status permit' });
-      if (iz && iz.toLowerCase() !== 'rfs' && iz.toLowerCase() !== 'drop' && iz.toLowerCase().indexOf('belum') < 0) res.alertSites.inst.push({ name: nmz, region: rgz, sow: sowz, status: iz });
+      if (pzl !== 'approved' && pzl !== 'drop' && izl !== 'drop') res.alertSites.permit.push({ name: nmz, region: rgz, sow: sowz, status: pz || 'Belum ada status permit' });
+      if (izl.indexOf('on going') > -1 || (iz && izl.indexOf('rfs') < 0 && izl !== 'drop' && izl.indexOf('belum') < 0 && izl !== '-')) res.alertSites.inst.push({ name: nmz, region: rgz, sow: sowz, status: iz });
+      if (pzl === 'approved' && (!iz || izl.indexOf('belum') > -1 || izl === '-')) res.alertSites.ready.push({ name: nmz, region: rgz, sow: sowz, status: iz || 'Siap mulai instalasi' });
     }
   }
   res.updated = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm');

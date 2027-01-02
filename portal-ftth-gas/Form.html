@@ -1,9 +1,28 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
   <base target="_top">
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0A0B0E" id="metaThemeColor">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Portal FTTH">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="https://buanamenara.github.io/portal-ftth/icon-192.png">
+  <link rel="apple-touch-icon" href="https://buanamenara.github.io/portal-ftth/icon-192.png">
+  <title>Portal FTTH - Buana Menara Indonesia</title>
+  <script>
+  (function () {
+    try {
+      if (localStorage.getItem('bmi_theme_v1') === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    } catch (e) {}
+  })();
+  </script>
   <script>
   (function () {
     if (window.google && window.google.script) return;
@@ -15,10 +34,27 @@
           if (prop === 'withFailureHandler') return function (fn) { return mkRun(ok, fn); };
           return function () {
             var args = Array.prototype.slice.call(arguments);
-            fetch(RPC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: String(prop), args: args }) })
-              .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-              .then(function (d) { if (!d || !d.ok) throw new Error((d && d.error) || 'Permintaan gagal'); if (typeof ok === 'function') ok(d.result); })
-              .catch(function (err) { if (typeof fail === 'function') fail(err instanceof Error ? err : new Error(String(err))); });
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+              if (typeof fail === 'function') fail(new Error('Koneksi internet terputus. Periksa jaringan lalu coba lagi.'));
+              return;
+            }
+            var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 180000) : null;
+            var opts = { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: String(prop), args: args }) };
+            if (ctrl) opts.signal = ctrl.signal;
+            fetch(RPC_URL, opts)
+              .then(function (r) { if (!r.ok) throw new Error('Server sibuk (HTTP ' + r.status + '). Coba lagi.'); return r.text(); })
+              .then(function (txt) {
+                var d;
+                try { d = JSON.parse(txt); } catch (pe) { throw new Error('Respons server tidak valid. Muat ulang halaman lalu coba lagi.'); }
+                if (!d || !d.ok) throw new Error((d && d.error) || 'Permintaan gagal');
+                if (typeof ok === 'function') ok(d.result);
+              })
+              .catch(function (err) {
+                var msg = err && err.name === 'AbortError' ? 'Permintaan melebihi batas waktu. Periksa koneksi lalu coba lagi.' : ((err && err.message) || String(err));
+                if (typeof fail === 'function') fail(new Error(msg));
+              })
+              .finally(function () { if (timer) clearTimeout(timer); });
           };
         }
       });
@@ -30,8 +66,11 @@
     } } } };
   })();
   </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"></noscript>
   <style>
     :root { --gold: #C9972C; --gold-dark: #A87A1B; --navy: #000000; --bg: #FBF7EE; }
     /* Masuk otomatis: portal langsung tampil, akses dicek di belakang (garis emas berjalan di atas) */
@@ -748,12 +787,10 @@
 <!-- ===================== BMI POLISH v4 (gaya mockup Canva v4: classy, simple, modern) =====================
   Hanya tampilan: huruf, warna, garis, sudut, tombol, tabel. Tata letak & logika tidak berubah.
   Hapus seluruh blok ini (sampai 'akhir BMI POLISH') untuk kembali ke tampilan lama. -->
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" media="print" onload="this.media='all'">
 <style>
   /* Huruf & warna dasar */
-  :root { --bmi-font: 'Inter', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif !important;  /* !important: paket animasi di bawah juga mengisi variabel ini */ --pl-ink: #191917; --pl-mut: #7A776E;
-    --pl-line: #ECE4D3; --pl-line2: #F1EBDF; --pl-in: #FBF9F4; --pl-in-line: #E6DECD; }
+  :root { --bmi-font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif !important; --bmi-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace; --pl-ink: #161513; --pl-mut: #5B574E;
+    --pl-line: #E5DCC9; --pl-line2: #EFE8D8; --pl-in: #FBF9F4; --pl-in-line: #DDD2BC; }
   body { font-family: var(--bmi-font); font-optical-sizing: auto; letter-spacing: -.003em; color: var(--pl-ink); -webkit-font-smoothing: antialiased; }
   button, input, select, textarea { font-family: inherit; }
   h1, h2, h3, .hero h1 { font-family: var(--bmi-font); font-weight: 650; letter-spacing: -.025em; }
@@ -926,7 +963,11 @@
   }
   @media (max-width: 700px) {
     #viewHome .dash-row-a, #viewHome .dash-row-b { grid-template-columns: minmax(0, 1fr); }
-    #viewHome .scurve-panel { display: none; }
+    #viewHome .scurve-panel { display: flex; padding: 16px; }
+    #viewHome .scurve-panel .sc-chart svg { max-height: 170px; }
+    #viewHome .scurve-panel .sc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    #viewHome .scurve-panel .sc-stat b { font-size: 18px; }
+    #viewHome .scurve-panel .sc-stat b.sc-big { font-size: 22px; }
     #viewHome .kpi-grid { gap: 10px; }
     #viewHome .kpi-grid > .kpi-card.kpi-card { padding: 12px 14px; }
     #viewHome .kpi-value { font-size: 24px; }
@@ -1361,6 +1402,274 @@
   }
 </style>
 <!-- ===================== akhir BMI LAYOUT ===================== -->
+<!-- ===================== BMI PRO MAX v5 (Unified Tokens, Light & Obsidian Dark Mode, WCAG 2.2 AA, Motion & Elevation) ===================== -->
+<style>
+  :root {
+    color-scheme: light;
+    --s-bg: #F8F4EA; --s-surface: #FFFFFF; --s-surface-2: #F3EDE0; --s-surface-hover: #FCF9F2;
+    --s-ink: #161513; --s-ink-2: #3D3A33; --s-muted: #5B574E;
+    --s-border: #E5DCC9; --s-border-strong: #D3C4A4;
+    --s-gold: #C9972C; --s-gold-hover: #B5851E; --s-gold-text: #855E0B;
+    --s-obsidian: #0B0C0F; --s-obsidian-card: #12141A;
+    --s-shadow-card: 0 1px 2px rgba(18,17,15,.04), 0 12px 32px -18px rgba(18,17,15,.12);
+    --s-shadow-hover: 0 4px 14px rgba(18,17,15,.06), 0 16px 36px -18px rgba(201,151,44,.22);
+    --s-ring: 0 0 0 3px rgba(201,151,44,.32);
+    --ease-out: cubic-bezier(.22, 1, .36, 1);
+    --gold: var(--s-gold); --gold-dark: var(--s-gold-text); --bg: var(--s-bg);
+  }
+  html { scroll-padding-top: 86px; scroll-padding-bottom: 98px; }
+  body { background: var(--s-bg) !important; color: var(--s-ink) !important; transition: background-color .22s var(--ease-out), color .22s var(--ease-out); }
+  button, a, input, select, textarea { touch-action: manipulation; }
+  :focus-visible { outline: 2px solid var(--s-gold) !important; outline-offset: 2px !important; }
+  input:focus, select:focus, textarea:focus { border-color: var(--s-gold) !important; box-shadow: var(--s-ring) !important; }
+
+  /* Tabular numerals for data precision across dashboards & tables */
+  .kpi-value, .kpi-ring b, .sc-stat b, .top5-pct, .area-pct, .site-progress-pct, .alert-n, .dt-time,
+  table td, .pager, .bmi-pc-sec, .bmi-wait-t, input[type=number] {
+    font-variant-numeric: tabular-nums;
+  }
+  #logTable td:first-child, .rp-act, .cp-table td:first-child { font-feature-settings: "tnum" 1; }
+
+  /* Elevated surface depth & WCAG AA muted text */
+  .card, .dash-panel, #viewHome .kpi-grid > .kpi-card.kpi-card, #viewCheckpoint .cp-k, #viewCheckpoint .cp-detail {
+    background: var(--s-surface); border-color: var(--s-border);
+    box-shadow: var(--s-shadow-card) !important;
+    transition: background-color .22s var(--ease-out), border-color .22s var(--ease-out), box-shadow .22s var(--ease-out);
+  }
+  #viewHome .kpi-grid > .kpi-card.kpi-card:hover, #viewCheckpoint .cp-k:hover {
+    border-color: var(--s-border-strong); box-shadow: var(--s-shadow-hover) !important;
+  }
+  #viewHome .scurve-panel, #viewCheckpoint .cp-area-card, .adm-pw-card, .bq-tpl-card.card {
+    background: linear-gradient(145deg, #13151C 0%, #090A0D 100%) !important;
+    border: 1px solid rgba(201, 151, 44, .26) !important;
+    box-shadow: 0 20px 44px -26px rgba(0, 0, 0, .55) !important;
+  }
+  .desc, .hero p, .dash-sub, .hint, .opt, .top5-note, th, .badge.pending, .kpi-label, .kpi-sub, #viewCheckpoint .cp-k .kpi-sub {
+    color: var(--s-muted) !important;
+  }
+  .sidebar-foot, .nav-disabled, .nav-item .nav-sub { color: #A6A092 !important; }
+  button.primary, a.primary, #saranSubmit, #guideDl {
+    background: linear-gradient(180deg, var(--s-gold) 0%, var(--s-gold-hover) 100%) !important;
+    color: #11110F !important;
+    box-shadow: 0 6px 18px -10px rgba(201, 151, 44, .7);
+    transition: filter .18s var(--ease-out), transform .12s var(--ease-out), box-shadow .18s var(--ease-out);
+  }
+  button.primary:hover:not(:disabled), a.primary:hover, #saranSubmit:hover:not(:disabled), #guideDl:hover { filter: brightness(1.05); }
+  button.primary:active:not(:disabled), #saranSubmit:active:not(:disabled) { transform: scale(.99); }
+  .kpi-ring.ring-grey { --rc: #8C8574; }
+  .kpi-purple, .fill-purple, .bar-purple, .dot-baclosing { background: #8C8574; }
+  #viewHome { --h-c3: #8C8574; }
+
+  /* Theme Toggle & Live Notification Popover in Topbar */
+  .bmi-theme-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px; min-width: 40px; min-height: 40px;
+    border-radius: 999px; border: 1px solid var(--s-border);
+    background: var(--s-surface); color: var(--s-gold-text);
+    cursor: pointer; transition: border-color .18s, background-color .18s, color .18s;
+  }
+  .bmi-theme-btn:hover { border-color: var(--s-gold); background: var(--s-surface-2); color: var(--s-ink); }
+  .bmi-theme-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .bmi-theme-btn .ic-sun { display: none; }
+  html[data-theme="dark"] .bmi-theme-btn .ic-moon { display: none; }
+  html[data-theme="dark"] .bmi-theme-btn .ic-sun { display: block; }
+
+  .bell-wrap { position: relative; display: inline-flex; }
+  .bell-btn { position: relative; cursor: pointer; }
+  .bell-badge {
+    position: absolute; top: 3px; right: 3px; min-width: 17px; height: 17px; padding: 0 4px;
+    border-radius: 999px; background: #D92D20; color: #fff;
+    font-size: 10px; font-weight: 800; line-height: 17px; text-align: center;
+    display: none; pointer-events: none;
+  }
+  .bell-badge.show { display: inline-block; }
+  .bell-popover {
+    position: absolute; top: calc(100% + 10px); right: 0; width: 310px; max-width: calc(100vw - 24px);
+    background: var(--s-surface); border: 1px solid var(--s-border); border-radius: 18px;
+    box-shadow: 0 18px 44px rgba(0,0,0,.22); padding: 12px; z-index: 400;
+    display: none; color: var(--s-ink); text-align: left;
+  }
+  .bell-popover.open { display: block; animation: bmiEnter .2s var(--ease-out) both; }
+  .bell-pop-hd { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 800; padding: 4px 6px 10px; border-bottom: 1px solid var(--s-border); margin-bottom: 8px; }
+  .bell-pop-item {
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    border: 0; border-radius: 12px; padding: 10px 10px; margin-bottom: 6px;
+    background: var(--s-surface-2); color: var(--s-ink); font: 600 12.5px/1.35 var(--bmi-font); cursor: pointer;
+  }
+  .bell-pop-item:last-child { margin-bottom: 0; }
+  .bell-pop-item:hover { background: var(--s-surface-hover); box-shadow: inset 0 0 0 1px var(--s-gold); }
+  .bell-pop-empty { padding: 16px 8px; text-align: center; font-size: 12.5px; color: var(--s-muted); }
+
+  /* Password prompt modal input inside #bmiDlg */
+  .bmi-dc-in {
+    width: 100%; min-height: 46px; padding: 10px 13px; margin-top: 12px;
+    background: var(--s-surface-2); color: var(--s-ink);
+    border: 1.5px solid var(--s-border); border-radius: 12px; font-size: 15px;
+  }
+
+  /* Overlay positioning for .cari-box (zero 280px form layout shift) */
+  .cari-anchor { position: relative; }
+  .cari-anchor > .cari-box {
+    position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 120; margin-top: 0 !important;
+  }
+
+  /* Mobile touch target & safe-area ergonomics */
+  @media (max-width: 860px) {
+    .topbar .bmi-theme-btn { background: rgba(255,255,255,.08); border-color: rgba(223,172,62,.34); color: #F3D58D; }
+    #mobileTabbar { padding-bottom: calc(6px + env(safe-area-inset-bottom)) !important; }
+    #guideFab { bottom: calc(82px + env(safe-area-inset-bottom)) !important; }
+    body.bmi-shell #mainContent, #mainContent { padding-bottom: calc(92px + env(safe-area-inset-bottom)) !important; }
+  }
+  @media (max-width: 700px) {
+    #viewHome .scurve-panel .scurve-box { display: flex !important; width: 100%; border-top: 0; padding-top: 0; min-height: 0; }
+    #viewHome .scurve-panel .sc-body.side { flex-direction: column; gap: 12px; }
+    #viewHome .scurve-panel .sc-body.side .sc-stats { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    #viewHome .scurve-panel .sc-body.side .sc-stat { border-top: 0; padding: 0; }
+  }
+  @media (max-width: 640px) {
+    input[type=text], input[type=password], input[type=date], input[type=number], input[type=search], input[type=email], input[type=tel], input[type=time], select, textarea { font-size: 16px !important; }
+    .pager .pages button, button.small, .rp-del { min-height: 40px; min-width: 40px; }
+    #adminTable tr:has(td[colspan]) { padding-left: 0 !important; }
+    .mtab-item { color: var(--s-muted) !important; }
+  }
+
+  /* ================= DARK MODE (Obsidian Gold — synced via bmi_theme_v1) ================= */
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --s-bg: #0A0B0E; --s-surface: #13151B; --s-surface-2: #1B1E26; --s-surface-hover: #212530;
+    --s-ink: #F5F2EB; --s-ink-2: #D4CFC3; --s-muted: #A6A092;
+    --s-border: #262A35; --s-border-strong: #3B4152;
+    --s-gold: #DFAC3E; --s-gold-hover: #EBC05A; --s-gold-text: #EBC05A;
+    --s-shadow-card: 0 1px 0 rgba(255,255,255,.04) inset, 0 16px 36px -22px rgba(0,0,0,.78);
+    --s-shadow-hover: 0 1px 0 rgba(223,172,62,.16) inset, 0 18px 40px -20px rgba(0,0,0,.85);
+    --s-ring: 0 0 0 3px rgba(223,172,62,.38);
+    --pl-ink: #F5F2EB; --pl-mut: #A6A092; --pl-line: #262A35; --pl-line2: #1E222B; --pl-in: #1B1E26; --pl-in-line: #323746;
+    --bmi-ink: #F5F2EB; --bmi-mut: #A6A092; --bmi-line: #262A35; --bmi-skel: #1D212B; --bmi-skel-hi: #282D3A;
+  }
+  html[data-theme="dark"] #viewHome {
+    --h-surf: #13151B; --h-bd: #262A35; --h-tx: #F5F2EB; --h-mu: #A6A092;
+    --h-c1: #E8E3D8; --h-c2: #DFAC3E; --h-c3: #7E8594;
+  }
+  html[data-theme="dark"] #viewHome .top5-name,
+  html[data-theme="dark"] #viewHome .top5-pct,
+  html[data-theme="dark"] #viewHome .site-progress-pct,
+  html[data-theme="dark"] #viewHome .area-pct,
+  html[data-theme="dark"] #viewHome .area-label {
+    color: var(--s-ink) !important;
+  }
+  html[data-theme="dark"] #viewHome .top5-bar,
+  html[data-theme="dark"] #viewHome .site-progress,
+  html[data-theme="dark"] #viewHome .area-panel .area-track {
+    background: #262A35 !important;
+  }
+  html[data-theme="dark"] #viewHome .alert-danger .alert-n { color: #FCA5A5 !important; }
+  html[data-theme="dark"] #viewHome .alert-warning .alert-n { color: #FCD34D !important; }
+  html[data-theme="dark"] #viewHome .alert-success .alert-n { color: #86EFAC !important; }
+  html[data-theme="dark"] .card,
+  html[data-theme="dark"] .dash-panel,
+  html[data-theme="dark"] #viewHome .kpi-grid > .kpi-card.kpi-card,
+  html[data-theme="dark"] #viewCheckpoint .cp-k,
+  html[data-theme="dark"] #viewCheckpoint .cp-detail,
+  html[data-theme="dark"] #viewHome .dt-card,
+  html[data-theme="dark"] #guideSheet,
+  html[data-theme="dark"] .bmi-pc,
+  html[data-theme="dark"] .bmi-dc,
+  html[data-theme="dark"] .user-dropdown,
+  html[data-theme="dark"] .map-link-dropdown,
+  html[data-theme="dark"] .cari-box,
+  html[data-theme="dark"] #logTable tr,
+  html[data-theme="dark"] .atp-site-card {
+    background: var(--s-surface) !important;
+    border-color: var(--s-border) !important;
+    color: var(--s-ink) !important;
+  }
+  html[data-theme="dark"] h1, html[data-theme="dark"] h2, html[data-theme="dark"] h3,
+  html[data-theme="dark"] .panel-title, html[data-theme="dark"] .kpi-value,
+  html[data-theme="dark"] .dash-hello, html[data-theme="dark"] .dt-date, html[data-theme="dark"] .dt-time,
+  html[data-theme="dark"] #logTable td:first-child, html[data-theme="dark"] #logTable td:nth-child(5),
+  html[data-theme="dark"] .ws-right > label.ws-lab-head, html[data-theme="dark"] .adm-form-card .panel-title,
+  html[data-theme="dark"] #adminFullPanel .adm-head .panel-title, html[data-theme="dark"] .ud-head b,
+  html[data-theme="dark"] #adminTable td:nth-child(2), html[data-theme="dark"] .am-name {
+    color: var(--s-ink) !important;
+  }
+  html[data-theme="dark"] label, html[data-theme="dark"] #viewCheckpoint .cp-k .kpi-label,
+  html[data-theme="dark"] .badge.done, html[data-theme="dark"] .badge.progress, html[data-theme="dark"] .badge {
+    color: var(--s-ink-2) !important;
+  }
+  html[data-theme="dark"] .badge.done::before { background: #4ADE80 !important; }
+  html[data-theme="dark"] .kpi-ring { background: conic-gradient(var(--rc) calc(var(--p) * 1%), #252936 0) !important; }
+  html[data-theme="dark"] .kpi-ring.ring-ink { --rc: #F5F2EB; }
+  html[data-theme="dark"] .kpi-ring::before { background: var(--s-surface) !important; }
+  html[data-theme="dark"] .kpi-ring b { color: var(--s-ink) !important; }
+  html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
+    background-color: var(--s-surface-2) !important;
+    border-color: var(--s-border-strong) !important;
+    color: var(--s-ink) !important;
+  }
+  html[data-theme="dark"] input:focus, html[data-theme="dark"] select:focus, html[data-theme="dark"] textarea:focus {
+    background-color: #161922 !important;
+  }
+  html[data-theme="dark"] #uploadForm input[type=file], html[data-theme="dark"] #baForm input[type=file], html[data-theme="dark"] #viewBoqGen input[type=file] {
+    background: #171A23 !important; border-color: rgba(223,172,62,.42) !important;
+  }
+  html[data-theme="dark"] #uploadForm input[type=file]::file-selector-button {
+    background: var(--s-surface-2); border-color: var(--s-border-strong); color: var(--s-gold);
+  }
+  html[data-theme="dark"] td, html[data-theme="dark"] th { border-color: var(--s-border) !important; }
+  html[data-theme="dark"] tr.cp-row:hover, html[data-theme="dark"] .cari-item.aktif, html[data-theme="dark"] .cari-item:hover,
+  html[data-theme="dark"] .user-dropdown a:hover, html[data-theme="dark"] .map-link-dropdown a:hover {
+    background: var(--s-surface-hover) !important;
+  }
+  html[data-theme="dark"] .cp-detail-row td, html[data-theme="dark"] .am-inline, html[data-theme="dark"] .bmi-dc-box,
+  html[data-theme="dark"] #viewHome .area-panel .area-group, html[data-theme="dark"] .atp-prev.card,
+  html[data-theme="dark"] .cari-info {
+    background: var(--s-surface-2) !important; border-color: var(--s-border) !important; color: var(--s-ink-2) !important;
+  }
+  html[data-theme="dark"] .cari-item { color: var(--s-ink) !important; border-bottom-color: var(--s-border) !important; }
+  html[data-theme="dark"] .cari-item b { background: rgba(223,172,62,.22); color: #F5D07A; }
+  html[data-theme="dark"] #viewHome .alert-danger { background: rgba(239,68,68,.13) !important; color: #FCA5A5 !important; }
+  html[data-theme="dark"] #viewHome .alert-warning { background: rgba(245,158,11,.13) !important; color: #FCD34D !important; }
+  html[data-theme="dark"] #viewHome .alert-success { background: rgba(34,197,94,.13) !important; color: #86EFAC !important; }
+  html[data-theme="dark"] .status.info { background: #1B1F2A !important; color: var(--s-ink) !important; border: 1px solid var(--s-border); }
+  html[data-theme="dark"] .status.success { background: rgba(34,197,94,.14) !important; color: #86EFAC !important; }
+  html[data-theme="dark"] .status.error { background: rgba(239,68,68,.14) !important; color: #FCA5A5 !important; }
+  html[data-theme="dark"] .warn { background: rgba(245,158,11,.14) !important; color: #FDE68A !important; border-color: rgba(245,158,11,.3) !important; }
+  html[data-theme="dark"] button.ghost, html[data-theme="dark"] button.small, html[data-theme="dark"] #logRefreshBtn,
+  html[data-theme="dark"] #atpPreview, html[data-theme="dark"] #atpSave, html[data-theme="dark"] #adminCancelBtn,
+  html[data-theme="dark"] .chips button, html[data-theme="dark"] .bmi-dc-cancel {
+    background: var(--s-surface-2) !important; border-color: var(--s-border-strong) !important; color: var(--s-gold) !important;
+  }
+  html[data-theme="dark"] #viewCheckpoint .cp-chip, html[data-theme="dark"] .pager .pages button, html[data-theme="dark"] .pager .rows select,
+  html[data-theme="dark"] #viewBoq .boq-seg, html[data-theme="dark"] .adm-seg, html[data-theme="dark"] #guideSheet .meta span,
+  html[data-theme="dark"] .adm-role, html[data-theme="dark"] .log-src {
+    background: var(--s-surface-2) !important; color: var(--s-ink-2) !important; border-color: var(--s-border) !important;
+  }
+  html[data-theme="dark"] #viewCheckpoint .cp-chip.on, html[data-theme="dark"] .pager .pages button.on,
+  html[data-theme="dark"] #viewBoq .boq-seg button.on, html[data-theme="dark"] .adm-seg button.on {
+    background: var(--s-gold) !important; color: #0B0C0F !important;
+  }
+  html[data-theme="dark"] .boq-empty, html[data-theme="dark"] .ws-empty, html[data-theme="dark"] .atp-prev .atp-empty {
+    border-color: var(--s-border-strong) !important; color: var(--s-muted) !important;
+  }
+  html[data-theme="dark"] .boq-empty b, html[data-theme="dark"] .ws-empty b, html[data-theme="dark"] .atp-prev .atp-empty b { color: var(--s-ink) !important; }
+  html[data-theme="dark"] #mobileTabbar { background: #101218 !important; border-top-color: var(--s-border) !important; }
+  html[data-theme="dark"] .mtab-item.active { color: var(--s-gold) !important; }
+  html[data-theme="dark"] .mtab-item.active svg { background: rgba(223,172,62,.16) !important; stroke: var(--s-gold) !important; }
+  html[data-theme="dark"] .user-dropdown a { color: var(--s-ink) !important; }
+  html[data-theme="dark"] #bmiMap .leaflet-tile-pane { filter: invert(92%) hue-rotate(180deg) brightness(92%) contrast(92%); }
+  html[data-theme="dark"] .bell-btn, html[data-theme="dark"] .sidebar-collapse-btn2 {
+    background: var(--s-surface) !important; border-color: var(--s-border) !important; color: var(--s-ink-2) !important;
+  }
+  html[data-theme="dark"] #viewHome .kpi-green, html[data-theme="dark"] #viewHome .bar-green, html[data-theme="dark"] .dot-permit { background: #E8E3D8 !important; }
+  html[data-theme="dark"] .rp-del { background: rgba(239,68,68,.15) !important; border-color: rgba(248,113,113,.38) !important; color: #FCA5A5 !important; }
+
+  @media (prefers-reduced-motion: reduce) {
+    body.entering::before, .cp-detail-cell, .cp-row .cp-chev, .funnel-fill, .cp-k-bar i, .mtab-item svg, #sidebar, #bmiSplash {
+      animation: none !important; transition-duration: .01ms !important;
+    }
+  }
+</style>
+<!-- ===================== akhir BMI PRO MAX v5 ===================== -->
 </head>
 <body>
 <!-- =====================================================================
@@ -1576,7 +1885,7 @@ function cocokCari(teks, q) {
       var b = $('bmiTop'); if (!b) return; topCount = Math.max(0, topCount - 1);
       if (topCount > 0) return;
       clearInterval(topTimer); clearTimeout(topGuard); b.style.width = '100%';
-      setTimeout(function () { b.classList.remove('on'); }, 300);
+      setTimeout(function () { if (!topCount) b.classList.remove('on'); }, 300);
       setTimeout(function () { if (!topCount) b.style.width = '0'; }, 700);
     }
   };
@@ -1590,7 +1899,7 @@ function cocokCari(teks, q) {
   };
   BMI.reset = function (btn) {
     if (!btn || !btn.dataset.bmiBusy) return;
-    btn.innerHTML = btn.dataset.bmiHtml; btn.disabled = !!btn.dataset.bmiDis;
+    btn.innerHTML = btn.dataset.bmiHtml; btn.disabled = false;
     btn.classList.remove('bmi-busy', 'bmi-btn-ok'); btn.removeAttribute('aria-busy');
     delete btn.dataset.bmiBusy; delete btn.dataset.bmiHtml; delete btn.dataset.bmiDis;
   };
@@ -1717,6 +2026,33 @@ function cocokCari(teks, q) {
       if (dlgRes) dlgRes(false);
       dlgRes = resolve;
       requestAnimationFrame(function () { d.classList.add('on'); });
+    });
+  };
+  BMI.promptPassword = function (title, msg) {
+    var d = dlgEl(), card = d.querySelector('.bmi-dc');
+    card.classList.remove('danger');
+    d.querySelector('.bmi-dc-ic').innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+    d.querySelector('.bmi-dc-t').textContent = title || 'Reset Password';
+    d.querySelector('.bmi-dc-m').textContent = msg || 'Masukkan password baru (minimal 4 karakter).';
+    var box = d.querySelector('.bmi-dc-box');
+    box.hidden = false;
+    box.innerHTML = '<input type="password" class="bmi-dc-in" id="bmiDlgPwIn" placeholder="Password baru (min. 4 karakter)" autocomplete="new-password">';
+    var okBtn = d.querySelector('.bmi-dc-ok'), cancelBtn = d.querySelector('.bmi-dc-cancel');
+    cancelBtn.textContent = 'Batal'; okBtn.textContent = 'Simpan Password';
+    return new Promise(function (resolve) {
+      if (dlgRes) dlgRes(null);
+      var pwIn = $('bmiDlgPwIn');
+      function doneVal(val) {
+        d.classList.remove('on');
+        okBtn.onclick = null; cancelBtn.onclick = null;
+        var prev = dlgRes; dlgRes = null;
+        if (prev) prev(val);
+      }
+      dlgRes = resolve;
+      okBtn.onclick = function () { doneVal(pwIn ? pwIn.value : ''); };
+      cancelBtn.onclick = function () { doneVal(null); };
+      if (pwIn) pwIn.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); doneVal(pwIn.value); } });
+      requestAnimationFrame(function () { d.classList.add('on'); if (pwIn) try { pwIn.focus(); } catch (e) {} });
     });
   };
 
@@ -2030,9 +2366,20 @@ function cocokCari(teks, q) {
       <button type="button" id="sidebarCollapseBtn2" class="sidebar-collapse-btn2" aria-label="Perkecil menu">
         <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
       </button>
-      <button type="button" class="bell-btn" aria-label="Notifikasi">
-        <svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>
+      <button type="button" class="bmi-theme-btn" id="bmiThemeBtn" aria-label="Ubah tema gelap atau terang" aria-pressed="false" title="Ubah tema gelap/terang">
+        <svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
       </button>
+      <div class="bell-wrap" id="bellWrap">
+        <button type="button" class="bell-btn" id="bellBtn" aria-label="Notifikasi perlu perhatian" aria-expanded="false" aria-controls="bellPopover">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>
+          <span class="bell-badge" id="bellCount">0</span>
+        </button>
+        <div class="bell-popover" id="bellPopover" role="region" aria-label="Ringkasan perlu perhatian">
+          <div class="bell-pop-hd"><span>Perlu Perhatian</span><span id="bellPopMeta" style="font-weight:600;color:var(--s-muted);font-size:11.5px"></span></div>
+          <div id="bellPopBody"><div class="bell-pop-empty">Memuat ringkasan proyek&hellip;</div></div>
+        </div>
+      </div>
       <div class="user-block" id="userBlock">
         <div class="user-avatar" id="userAvatar">A</div>
         <div class="user-text"><span class="user-name" id="userName">Tim Admin</span><span class="user-sub" id="userSub">Admin</span></div>
@@ -3307,6 +3654,17 @@ function cocokCari(teks, q) {
       cpData = [];
       baLoaded = false;
       adminLoaded = false;
+      adminUsers = [];
+      if (typeof baHist !== 'undefined') baHist = [];
+      if (typeof siteNames !== 'undefined') siteNames = [];
+      if (typeof logData !== 'undefined') logData = [];
+      if (typeof boq !== 'undefined') boq.picLoaded = false;
+      if (typeof bg !== 'undefined') { bg.loaded = false; bg.init = null; bg.hist = []; }
+      if (typeof bq !== 'undefined') { bq.init = null; bq.hist = []; bq.abd = null; }
+      if (typeof rp !== 'undefined') { rp.inited = false; rp.sites = []; rp.hist = []; rp.photos = []; rp.signRpmUrl = ''; rp.mandorSigns = {}; rp.mandorSignUrls = {}; }
+      try { if (typeof baResetAll === 'function') baResetAll(); } catch (e) {}
+      window.__areaAgg = [];
+      if ($('areaFilter')) { $('areaFilter').innerHTML = '<option value="">Semua Area</option>'; }
       document.body.classList.remove('entering');
       document.querySelector('.topbar').classList.remove('with-dash');
       $('appShell').style.display = 'none';
@@ -3478,7 +3836,7 @@ function cocokCari(teks, q) {
           '<button type="button" class="small" data-act="del" data-u="' + esc(u.username) + '">Hapus</button></td></tr>';
       }).join('');
       Array.prototype.forEach.call(tb.querySelectorAll('button[data-act]'), function (b) {
-        b.addEventListener('click', function () { handleAdminRowAction(b.getAttribute('data-act'), b.getAttribute('data-u')); });
+        b.addEventListener('click', function () { handleAdminRowAction(b.getAttribute('data-act'), b.getAttribute('data-u'), b); });
       });
     }
     function adminShowForm(editUser) {
@@ -3498,30 +3856,42 @@ function cocokCari(teks, q) {
       $('adminFormCard').style.display = 'none';
       adminEditingUsername = null;
     }
-    function handleAdminRowAction(act, username) {
+    function handleAdminRowAction(act, username, btnEl) {
       var u = adminUsers.filter(function (x) { return x.username === username; })[0];
       if (!u) return;
       if (act === 'edit') { adminShowForm(u); return; }
       if (act === 'reset') {
-        var pw = window.prompt('Password baru untuk ' + username + ':');
-        if (pw === null) return;
-        if (pw.length < 4) { alert('Password minimal 4 karakter.'); return; }
-        GSR.withSuccessHandler(function () { alert('Password berhasil diganti.'); })
-          .withFailureHandler(function (err) { alert((err && err.message) || 'Gagal reset password.'); })
-          .adminResetPassword(username, pw);
+        var askPw = window.BMI && BMI.promptPassword
+          ? BMI.promptPassword('Reset Password', 'Masukkan password baru untuk akun "' + username + '".')
+          : Promise.resolve(window.prompt('Password baru untuk ' + username + ':'));
+        askPw.then(function (pw) {
+          if (pw === null) return;
+          if (String(pw).length < 4) { if (window.BMI) BMI.toast('Password minimal 4 karakter.', 'err'); else alert('Password minimal 4 karakter.'); return; }
+          if (btnEl) btnEl.disabled = true;
+          GSR.withSuccessHandler(function () { if (btnEl) btnEl.disabled = false; if (window.BMI) BMI.toast('Password ' + username + ' berhasil diganti.', 'ok'); else alert('Password berhasil diganti.'); })
+            .withFailureHandler(function (err) { if (btnEl) btnEl.disabled = false; if (window.BMI) BMI.toast((err && err.message) || 'Gagal reset password.', 'err'); else alert((err && err.message) || 'Gagal reset password.'); })
+            .adminResetPassword(username, pw);
+        });
         return;
       }
       if (act === 'toggle') {
-        GSR.withSuccessHandler(function () { loadAdminUsers(); })
-          .withFailureHandler(function (err) { alert((err && err.message) || 'Gagal mengubah status.'); })
+        if (btnEl) btnEl.disabled = true;
+        GSR.withSuccessHandler(function () { if (btnEl) btnEl.disabled = false; loadAdminUsers(); if (window.BMI) BMI.toast('Status user diperbarui.', 'ok'); })
+          .withFailureHandler(function (err) { if (btnEl) btnEl.disabled = false; if (window.BMI) BMI.toast((err && err.message) || 'Gagal mengubah status.', 'err'); else alert((err && err.message) || 'Gagal mengubah status.'); })
           .adminUpdateUser(username, { status: (u.status === 'nonaktif') ? 'aktif' : 'nonaktif' });
         return;
       }
       if (act === 'del') {
-        if (!window.confirm('Hapus user ' + username + '? Tindakan ini tidak bisa dibatalkan.')) return;
-        GSR.withSuccessHandler(function () { loadAdminUsers(); })
-          .withFailureHandler(function (err) { alert((err && err.message) || 'Gagal menghapus.'); })
-          .adminDeleteUser(username);
+        var askDel = window.BMI && BMI.confirm
+          ? BMI.confirm({ danger: true, title: 'Hapus User?', msg: 'Tindakan ini tidak dapat dibatalkan.', detailTitle: u.nama + ' (@' + username + ')', detail: 'Role: ' + u.role, okText: 'Ya, Hapus' })
+          : Promise.resolve(window.confirm('Hapus user ' + username + '? Tindakan ini tidak bisa dibatalkan.'));
+        askDel.then(function (ok) {
+          if (!ok) return;
+          if (btnEl) btnEl.disabled = true;
+          GSR.withSuccessHandler(function () { if (btnEl) btnEl.disabled = false; loadAdminUsers(); if (window.BMI) BMI.toast('User ' + username + ' dihapus.', 'ok'); })
+            .withFailureHandler(function (err) { if (btnEl) btnEl.disabled = false; if (window.BMI) BMI.toast((err && err.message) || 'Gagal menghapus.', 'err'); else alert((err && err.message) || 'Gagal menghapus.'); })
+            .adminDeleteUser(username);
+        });
         return;
       }
     }
@@ -3601,9 +3971,17 @@ function cocokCari(teks, q) {
       if (newPw !== newPw2) { msg.className = 'hint bad'; msg.textContent = 'Ulangi password baru tidak sama.'; return; }
       $('adminPwBtn').disabled = true;
       $('adminPwBtn').textContent = 'Menyimpan...';
-      GSR.withSuccessHandler(function () {
+      GSR.withSuccessHandler(function (res) {
         $('adminPwBtn').disabled = false; $('adminPwBtn').textContent = 'Ubah Password';
+        // Perbarui sesi ACCESS lokal agar user tidak langsung dikeluarkan setelah ganti password sendiri.
+        var curParts = String(ACCESS || '').split('\u0001');
+        var uname = (res && res.username) || (curParts.length > 1 ? curParts[0] : '');
+        if (uname) {
+          ACCESS = uname + '\u0001' + newPw;
+          accessSet(ACCESS);
+        }
         msg.className = 'hint ok'; msg.textContent = 'Password berhasil diubah.';
+        if (window.BMI) BMI.toast('Password berhasil diubah.', 'ok');
         $('adminPwOld').value = ''; $('adminPwNew').value = ''; $('adminPwNew2').value = '';
       }).withFailureHandler(function (err) {
         $('adminPwBtn').disabled = false; $('adminPwBtn').textContent = 'Ubah Password';
@@ -3966,6 +4344,11 @@ function cocokCari(teks, q) {
       btn.textContent = 'Membaca...';
       boqStatus('info', isPdf ? 'Membaca PDF Opname, mohon tunggu (bisa 10-30 detik)...' : 'Membaca BOQ, mohon tunggu (bisa 10-30 detik)...');
       var reader = new FileReader();
+      reader.onerror = function () {
+        btn.disabled = false;
+        btn.textContent = 'Baca BOQ';
+        boqStatus('error', '<strong>Gagal membaca file lokal:</strong> Pastikan file tidak rusak atau sedang dibuka aplikasi lain.');
+      };
       reader.onload = function () {
         var base64 = reader.result.split(',')[1];
         var call = function (pages) {
@@ -4485,6 +4868,12 @@ function cocokCari(teks, q) {
       renderBaQueue();
       function done() { baQ.reading--; baAfterRead(); }
       var reader = new FileReader();
+      reader.onerror = function () {
+        if (gen !== baGen) return;
+        it.status = 'error';
+        it.err = 'File tidak bisa dibaca dari perangkat.';
+        done();
+      };
       reader.onload = function () {
         if (gen !== baGen) return;
         it.base64 = reader.result.split(',')[1];
@@ -4642,16 +5031,18 @@ function cocokCari(teks, q) {
         img.src = url;
       });
     }
+    var baPreparing = false;
     $('baForm').addEventListener('submit', function (e) {
       e.preventDefault();
-      if (baQ.active) return;
+      if (baQ.active || baPreparing) return;
       var files = Array.prototype.slice.call($('baFile').files || []);
-      if (!files.length) { alert('Pilih file PDF atau foto dulu.'); return; }
-      if (files.length > BA_MAX_FILES) { alert('Maksimal ' + BA_MAX_FILES + ' file sekali upload. Sisanya bisa diupload di putaran berikutnya.'); return; }
+      if (!files.length) { if (window.BMI) BMI.toast('Pilih file PDF atau foto dulu.', 'err'); else alert('Pilih file PDF atau foto dulu.'); return; }
+      if (files.length > BA_MAX_FILES) { if (window.BMI) BMI.toast('Maksimal ' + BA_MAX_FILES + ' file sekali upload.', 'err'); else alert('Maksimal ' + BA_MAX_FILES + ' file sekali upload. Sisanya bisa diupload di putaran berikutnya.'); return; }
       var big = files.filter(function (f) { return f.size > 20 * 1024 * 1024; });
-      if (big.length) { alert('Ukuran file terlalu besar (maksimal 20 MB per file): ' + big.map(function (f) { return f.name; }).join(', ')); return; }
+      if (big.length) { if (window.BMI) BMI.toast('Ukuran file melebihi 20 MB: ' + big.map(function (f) { return f.name; }).join(', '), 'err'); else alert('Ukuran file terlalu besar (maksimal 20 MB per file): ' + big.map(function (f) { return f.name; }).join(', ')); return; }
       var keepSite = $('baSiteAll').value;
       function startQueue(list) {
+        baPreparing = false;
         baResetAll();
         $('baSiteAll').value = keepSite;
         baQ.items = list.map(function (o) {
@@ -4669,14 +5060,16 @@ function cocokCari(teks, q) {
       }
       if (!files.some(baIsPhoto)) { startQueue(files.map(function (f) { return { file: f }; })); return; }
       // Ada foto (kamera ponsel): tiap foto dikonversi ke PDF 1 halaman, lalu memakai alur baca yang sama dengan PDF scan
+      baPreparing = true;
       $('baReadBtn').disabled = true;
       $('baReadBtn').textContent = 'Menyiapkan foto...';
       Promise.all(files.map(function (f) { return baIsPhoto(f) ? baPhotoToPdf(f) : Promise.resolve({ file: f, fromPhoto: false }); }))
         .then(startQueue)
         .catch(function (err) {
+          baPreparing = false;
           $('baReadBtn').disabled = false;
           $('baReadBtn').textContent = 'Baca BA';
-          alert(err && err.message ? err.message : String(err));
+          if (window.BMI) BMI.toast(err && err.message ? err.message : String(err), 'err'); else alert(err && err.message ? err.message : String(err));
         });
     });
 
@@ -4829,7 +5222,7 @@ function cocokCari(teks, q) {
       var rows = [];
       cpData.forEach(function (s, i) {
         if (sow && s.sow !== sow) return;
-        if (st === 'pending' ? s.stages.permit === 'done' : (st && cpCat(s) !== st)) return;
+        if (st && cpCat(s) !== st) return;
         if (q && !cocokCari(s.name, q)) return;
         rows.push(i);
       });
@@ -4871,17 +5264,18 @@ function cocokCari(teks, q) {
       $('kpiBaClosingSub').textContent = baClosing.n + ' dari ' + total + ' site';
       $('kpiBaClosingBar').style.width = baClosing.pct + '%';
 
-      var permitPending = cpData.filter(function (s) { return s.stages.permit !== 'done'; }).length;
-      var instalasiProgress = cpData.filter(function (s) { return s.stages.instalasi === 'progress'; }).length;
-      var siapInstalasi = cpData.filter(function (s) { return s.stages.permit === 'done' && s.stages.drawing === 'done' && s.stages.instalasi === 'pending'; }).length;
+      var permitPending = cpData.filter(function (s) { return s.overall !== 'drop' && s.stages.permit !== 'done'; }).length;
+      var instalasiProgress = cpData.filter(function (s) { return s.overall !== 'drop' && s.stages.instalasi === 'progress'; }).length;
+      var siapInstalasi = cpData.filter(function (s) { return s.overall !== 'drop' && s.stages.permit === 'done' && s.stages.drawing === 'done' && s.stages.instalasi === 'pending'; }).length;
       var alerts = [];
-      if (permitPending > 0) alerts.push({ n: permitPending, text: 'site permit belum Approved', level: 'danger' });
-      if (instalasiProgress > 0) alerts.push({ n: instalasiProgress, text: 'site masih proses instalasi', level: 'warning' });
-      if (siapInstalasi > 0) alerts.push({ n: siapInstalasi, text: 'site siap mulai instalasi', level: 'success' });
+      if (permitPending > 0) alerts.push({ key: 'permit', n: permitPending, text: 'site permit belum Approved', level: 'danger' });
+      if (instalasiProgress > 0) alerts.push({ key: 'inst', n: instalasiProgress, text: 'site masih proses instalasi', level: 'warning' });
+      if (siapInstalasi > 0) alerts.push({ key: 'ready', n: siapInstalasi, text: 'site siap mulai instalasi', level: 'success' });
       $('alertBadge').textContent = alerts.length;
       $('alertList').innerHTML = alerts.length
-        ? alerts.map(function (a) { return '<div class="alert-item alert-' + a.level + '"><span class="dot dot-' + a.level + '"></span><b class="alert-n">' + a.n + '</b> <span>' + esc(a.text) + '</span></div>'; }).join('')
+        ? alerts.map(function (a) { return '<div class="alert-item alert-' + a.level + '" role="button" tabindex="0" data-alert-key="' + a.key + '"><span class="dot dot-' + a.level + '"></span><b class="alert-n">' + a.n + '</b> <span>' + esc(a.text) + '</span></div>'; }).join('')
         : '<div class="alert-empty">Tidak ada yang perlu perhatian khusus.</div>';
+      if (window.__bmiSyncBell) window.__bmiSyncBell(alerts);
 
       var map = {};
       cpData.forEach(function (s) {
@@ -4941,7 +5335,7 @@ function cocokCari(teks, q) {
       $('cpKpiTotal').textContent = total;
       $('cpKpiDone').textContent = counts.done;
       $('cpKpiProgress').textContent = counts.progress;
-      var pendingPermit = cpData.filter(function (s) { return s.stages.permit !== 'done'; }).length;
+      var pendingPermit = counts.pending;
       $('cpKpiPending').textContent = pendingPermit;
       $('cpKpiDoneSub').textContent = total ? '(' + counts.done + ' dari ' + total + ' site)' : '';
       $('cpKpiProgressSub').textContent = total ? '(' + counts.progress + ' dari ' + total + ' site)' : '';
@@ -4992,7 +5386,7 @@ function cocokCari(teks, q) {
     }
     function updateClock_() {
       var now = new Date();
-      var days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
+      var days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
       var months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
       var dateStr = days[now.getDay()] + ', ' + now.getDate() + ' ' + months[now.getMonth()] + ' ' + now.getFullYear();
       var hh = (now.getHours() < 10 ? '0' : '') + now.getHours();
@@ -5039,7 +5433,7 @@ function cocokCari(teks, q) {
       bmiInitMap_();
       if (bmiMarkers.Banjarmasin) bmiMarkers.Banjarmasin.setStyle({ fillColor: colorFor(findPct('Banjarmasin')) });
       if (bmiMarkers.Pontianak) bmiMarkers.Pontianak.setStyle({ fillColor: colorFor(findPct('Pontianak')) });
-      if (bmiMarkers.Pemalang) bmiMarkers.Pemalang.setStyle({ fillColor: colorFor(null) });
+      if (bmiMarkers.Pemalang) bmiMarkers.Pemalang.setStyle({ fillColor: colorFor(findPct('Pemalang')) });
       if (bmiMap) setTimeout(function () { bmiMap.invalidateSize(); }, 50);
     }
 
@@ -5711,6 +6105,11 @@ function cocokCari(teks, q) {
       $('bqTplBtn').disabled = true;
       msg.className = 'hint'; msg.textContent = 'Mengunggah dan memeriksa template ' + (jenis ? 'ABD ' : '') + sow + '...';
       var reader = new FileReader();
+      reader.onerror = function () {
+        $('bqTplBtn').disabled = false;
+        msg.className = 'hint bad';
+        msg.textContent = 'File template tidak bisa dibaca dari perangkat.';
+      };
       reader.onload = function () {
         GSR
           .withSuccessHandler(function (r) {
@@ -6488,7 +6887,10 @@ function cocokCari(teks, q) {
   function alertListFor(item) {
     var sites = data && data.alertSites;
     if (!sites) return null;
-    return /instalasi/i.test((item.textContent || '').trim()) ? sites.inst : sites.permit;
+    var key = item.getAttribute && item.getAttribute('data-alert-key');
+    if (key === 'ready' || /siap/i.test((item.textContent || '').trim())) return sites.ready || [];
+    if (key === 'inst' || /proses instalasi/i.test((item.textContent || '').trim())) return sites.inst || [];
+    return sites.permit || [];
   }
 
   function showAlertNote(item, text) {
@@ -6532,26 +6934,99 @@ function cocokCari(teks, q) {
 })();
 </script>
 <script>
-/* Jam header: ikut zona waktu perangkat user (WIB / WITA / WIT) */
+/* Jam header tunggal + Theme Toggle + Notification Bell Popover + Keyboard Shortcuts (Escape & '/') */
 (function () {
-  var dEl = document.getElementById('dashDate'), tEl = document.getElementById('dashTime');
-  if (!dEl || !tEl) return;
-  var ZONE = { 420: 'WIB', 480: 'WITA', 540: 'WIT' };
-  function label() {
-    var off = -new Date().getTimezoneOffset();
-    if (ZONE[off]) return ZONE[off];
-    return 'UTC' + (off < 0 ? '-' : '+') + (Math.abs(off) / 60);
+  var THEME_KEY = 'bmi_theme_v1';
+  function applyTheme(theme) {
+    var dark = theme === 'dark';
+    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
+    var mt = document.getElementById('metaThemeColor');
+    if (mt) mt.setAttribute('content', dark ? '#0A0B0E' : '#F8F4EA');
+    var tb = document.getElementById('bmiThemeBtn');
+    if (tb) {
+      tb.setAttribute('aria-pressed', dark ? 'true' : 'false');
+      tb.setAttribute('aria-label', dark ? 'Ganti ke tema terang' : 'Ganti ke tema gelap');
+      tb.title = dark ? 'Mode Terang' : 'Mode Gelap';
+    }
+    try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) {}
   }
-  function paint() {
-    var now = new Date();
-    var d = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    var t = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ' ' + label();
-    if (dEl.textContent !== d) dEl.textContent = d;
-    if (tEl.textContent !== t) tEl.textContent = t;
+  var tb = document.getElementById('bmiThemeBtn');
+  if (tb) {
+    applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+    tb.addEventListener('click', function () {
+      applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
   }
-  paint();
-  setInterval(paint, 15000);
-  [dEl, tEl].forEach(function (el) { new MutationObserver(paint).observe(el, { childList: true, characterData: true, subtree: true }); });
+
+  // Notification Bell Popover synced with Dashboard "Perlu Perhatian"
+  var bellBtn = document.getElementById('bellBtn'), bellPop = document.getElementById('bellPopover'),
+      bellBadge = document.getElementById('bellCount'), bellBody = document.getElementById('bellPopBody'),
+      bellMeta = document.getElementById('bellPopMeta');
+  function closeBell() {
+    if (bellPop) bellPop.classList.remove('open');
+    if (bellBtn) bellBtn.setAttribute('aria-expanded', 'false');
+  }
+  window.__bmiSyncBell = function (alerts) {
+    alerts = alerts || [];
+    if (bellBadge) {
+      bellBadge.textContent = String(alerts.length);
+      bellBadge.classList.toggle('show', alerts.length > 0);
+    }
+    if (bellMeta) bellMeta.textContent = alerts.length ? (alerts.length + ' item') : 'Aman';
+    if (!bellBody) return;
+    if (!alerts.length) {
+      bellBody.innerHTML = '<div class="bell-pop-empty">Semua status proyek terkendali.</div>';
+      return;
+    }
+    bellBody.innerHTML = alerts.map(function (a) {
+      var dotColor = a.level === 'danger' ? '#D92D20' : (a.level === 'warning' ? '#C9972C' : '#1B6E3D');
+      return '<button type="button" class="bell-pop-item" data-jump-key="' + a.key + '">' +
+        '<span style="width:9px;height:9px;border-radius:50%;flex:none;background:' + dotColor + '"></span>' +
+        '<span><b>' + a.n + '</b> ' + a.text + '</span></button>';
+    }).join('');
+  };
+  if (bellBtn && bellPop) {
+    bellBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = !bellPop.classList.contains('open');
+      bellPop.classList.toggle('open', open);
+      bellBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    bellPop.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('[data-jump-key]') : null;
+      if (!btn) return;
+      var k = btn.getAttribute('data-jump-key');
+      closeBell();
+      var homeBtn = document.querySelector('.nav-item[data-view="viewHome"]');
+      if (homeBtn) homeBtn.click();
+      setTimeout(function () {
+        var target = document.querySelector('#alertList .alert-item[data-alert-key="' + k + '"]');
+        if (target) { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); target.click(); }
+      }, 120);
+    });
+    document.addEventListener('click', function (e) { if (bellPop.classList.contains('open') && !e.target.closest('#bellWrap')) closeBell(); });
+  }
+
+  // Keyboard Accessibility: Escape closes overlays/drawers; '/' focuses active search input
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      closeBell();
+      var gd = document.getElementById('guideOverlay');
+      if (gd && gd.classList.contains('open')) gd.classList.remove('open');
+      var ud = document.getElementById('userDropdown');
+      if (ud && ud.classList.contains('open')) ud.classList.remove('open');
+      if (document.body.classList.contains('sidebar-open')) document.body.classList.remove('sidebar-open');
+    } else if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var tag = (document.activeElement && document.activeElement.tagName) || '';
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+      var searchIds = ['cpQ', 'hfQ', 'bgQ', 'bqQ', 'rpQ', 'adminQ', 'logQ'];
+      for (var i = 0; i < searchIds.length; i++) {
+        var el = document.getElementById(searchIds[i]);
+        if (el && el.offsetParent !== null) { e.preventDefault(); el.focus(); break; }
+      }
+    }
+  });
 })();
 </script>
 <script>
@@ -6601,12 +7076,19 @@ function cocokCari(teks, q) {
   }
   jenisEl.addEventListener('change', syncAsal);
   syncAsal();
+  // Isi tanggal & jam bawaan hari ini agar user tidak perlu mengetik ulang.
+  (function () {
+    var now = new Date();
+    var tEl = document.getElementById('mkTanggal'), jEl = document.getElementById('mkJam');
+    if (tEl && !tEl.value) tEl.value = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2);
+    if (jEl && !jEl.value) jEl.value = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
+  })();
   document.getElementById('mkAdd').addEventListener('click', addRow);
   addRow();
   function loadDesig() {
     if (DESIG.length || loadingDesig) return;
     loadingDesig = true;
-    google.script.run.withSuccessHandler(function (list) {
+    GSR.withSuccessHandler(function (list) {
       loadingDesig = false;
       DESIG = list || [];
       rowsEl.querySelectorAll('.mk-desig').forEach(function (sel) {
@@ -6614,7 +7096,7 @@ function cocokCari(teks, q) {
         sel.innerHTML = optionsHtml();
         sel.value = cur;
       });
-    }).withFailureHandler(function () { loadingDesig = false; }).getBaDesignators(ACCESS);
+    }).withFailureHandler(function () { loadingDesig = false; }).getBaDesignators();
   }
   document.getElementById('masukCard').addEventListener('focusin', loadDesig);
   document.getElementById('mkAdd').addEventListener('click', loadDesig);
@@ -6630,17 +7112,26 @@ function cocokCari(teks, q) {
       keterangan: document.getElementById('mkKet').value.trim(),
       items: collect()
     };
+    if (!payload.tanggal) { statusEl.textContent = 'Tanggal wajib diisi.'; return; }
+    if (!payload.gudang) { statusEl.textContent = 'Gudang tujuan wajib diisi.'; return; }
+    if (payload.jenis === 'Masuk - Transfer' && !payload.gudangAsal) { statusEl.textContent = 'Gudang asal wajib diisi untuk Transfer.'; return; }
+    if (!payload.items.some(function (it) { return (it.desig || it.nama) && Number(it.qty) > 0; })) {
+      statusEl.textContent = 'Isi minimal 1 material dengan Qty lebih dari 0.';
+      return;
+    }
     saveBtn.disabled = true;
     statusEl.textContent = 'Menyimpan...';
-    google.script.run.withSuccessHandler(function (res) {
+    GSR.withSuccessHandler(function (res) {
       saveBtn.disabled = false;
       statusEl.textContent = 'Tersimpan. Nomor: ' + res.idBa + ' (' + res.jumlahItem + ' material).';
+      if (window.BMI) BMI.toast('Masuk material tersimpan (' + res.idBa + ')', 'ok');
       rowsEl.innerHTML = '';
       addRow();
+      try { if (typeof loadBaHistory === 'function') loadBaHistory(); } catch (e) {}
     }).withFailureHandler(function (err) {
       saveBtn.disabled = false;
       statusEl.textContent = 'Gagal: ' + (err && err.message ? err.message : err);
-    }).saveMasuk(ACCESS, payload);
+    }).saveMasuk(payload);
   });
 })();
 // ---- FORM ATP (menu Regional Project Manager, mendukung 1 atau banyak site sekaligus) ----
@@ -6796,7 +7287,7 @@ function cocokCari(teks, q) {
     atpWarn([]); atpBusy(true, "Membuat pratinjau PDF...");
     atpProc({ title: 'Membuat pratinjau FORM ATP', msg: 'Belum disimpan ke Drive.', steps: ['Memeriksa isian', 'Menyusun FORM ATP', 'Menampilkan pratinjau'] });
     var tm = atpTimers([[1, 900]]);
-    google.script.run.withSuccessHandler(function (r) {
+    GSR.withSuccessHandler(function (r) {
       tm.forEach(clearTimeout); atpStep(2);
       atpBusy(false, "Pratinjau siap. Belum disimpan.");
       atpWarn(r.warnings);
@@ -6804,9 +7295,10 @@ function cocokCari(teks, q) {
       atpDone('Pratinjau siap', 'Periksa FORM ATP di panel pratinjau.');
     }).withFailureHandler(function (e) {
       tm.forEach(clearTimeout);
+      var f = $("atpFrame"); if (f) { f.srcdoc = ""; f.style.display = "none"; }
       var m = (e && e.message) || String(e);
       atpBusy(false, "Gagal: " + m); atpFail('Pratinjau gagal', m);
-    }).atpPreview(ACCESS, atpForm());
+    }).atpPreview(atpForm());
   });
   $("atpSave").addEventListener("click", function () {
     var payload = atpForm();
@@ -6815,7 +7307,7 @@ function cocokCari(teks, q) {
     atpProc({ title: 'Menerbitkan FORM ATP', msg: msgLabel, note: 'Jangan tutup halaman ini',
       steps: ['Memeriksa isian', 'Membuat PDF FORM ATP', 'Menyimpan ke Drive & sheet FORM ATP', 'Mengunduh PDF'] });
     var tm = atpTimers([[1, 900], [2, 3500]]);
-    google.script.run.withSuccessHandler(function (r) {
+    GSR.withSuccessHandler(function (r) {
       tm.forEach(clearTimeout); atpStep(3);
       atpBusy(false, "");
       atpWarn(r.warnings);
@@ -6830,7 +7322,7 @@ function cocokCari(teks, q) {
       tm.forEach(clearTimeout);
       var m = (e && e.message) || String(e);
       atpBusy(false, "Gagal: " + m); atpFail('FORM ATP gagal diterbitkan', m);
-    }).atpCreate(ACCESS, payload);
+    }).atpCreate(payload);
   });
 })();
 </script>
@@ -6853,15 +7345,33 @@ function cocokCari(teks, q) {
 // (diisi oleh kode lain), jadi daftar ikut berubah saat region diganti. Memilih = mengisi kolom + memicu input/change.
 (function () {
   function norm(t) { return String(t == null ? '' : t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
-  function escH(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function escH(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // Sorot kata cocok pada teks mentah SEBELUM escaping HTML sehingga karakter '&' dan kata bertumpuk tidak pernah merusak HTML.
   function tandai(teks, kata) {
-    var h = escH(teks);
-    kata.forEach(function (k) {
-      if (k.length < 2 && kata.length > 1) return;
-      var re = new RegExp('(' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
-      h = h.replace(re, '\u0001$1\u0002');
+    var raw = String(teks == null ? '' : teks), low = raw.toLowerCase();
+    var terms = (kata || []).filter(function (k) { return k && (k.length >= 2 || kata.length === 1); });
+    if (!terms.length) return escH(raw);
+    var ranges = [];
+    terms.forEach(function (k) {
+      var idx = 0, step = k.length;
+      while ((idx = low.indexOf(k, idx)) !== -1) { ranges.push([idx, idx + step]); idx += step; }
     });
-    return h.replace(/\u0001/g, '<b>').replace(/\u0002/g, '</b>').replace(/<b><b>/g, '<b>').replace(/<\/b><\/b>/g, '</b>');
+    if (!ranges.length) return escH(raw);
+    ranges.sort(function (a, b) { return a[0] - b[0] || b[1] - a[1]; });
+    var merged = [ranges[0]];
+    for (var i = 1; i < ranges.length; i++) {
+      var last = merged[merged.length - 1];
+      if (ranges[i][0] <= last[1]) last[1] = Math.max(last[1], ranges[i][1]);
+      else merged.push(ranges[i]);
+    }
+    var out = '', pos = 0;
+    merged.forEach(function (rg) {
+      if (rg[0] > pos) out += escH(raw.slice(pos, rg[0]));
+      out += '<b>' + escH(raw.slice(rg[0], rg[1])) + '</b>';
+      pos = rg[1];
+    });
+    if (pos < raw.length) out += escH(raw.slice(pos));
+    return out;
   }
   function pasang(inp) {
     var dl = document.getElementById(inp.getAttribute('list'));
@@ -6869,8 +7379,11 @@ function cocokCari(teks, q) {
     inp.setAttribute('data-cari', dl.id);
     inp.removeAttribute('list');
     inp.setAttribute('autocomplete', 'off'); inp.setAttribute('autocorrect', 'off'); inp.setAttribute('autocapitalize', 'off'); inp.setAttribute('spellcheck', 'false');
+    // Bungkus input dalam .cari-anchor (position:relative) agar dropdown mengambang tanpa mendorong form ke bawah.
+    var wrap = document.createElement('div'); wrap.className = 'cari-anchor';
+    if (inp.parentNode) { inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp); }
     var box = document.createElement('div'); box.className = 'cari-box'; box.setAttribute('role', 'listbox');
-    inp.insertAdjacentElement('afterend', box);
+    wrap.appendChild(box);
     var hasil = [], pilih = -1, tutupT = 0;
     function opsi() {
       var seen = {}, out = [];
@@ -6882,8 +7395,16 @@ function cocokCari(teks, q) {
       if (!semua.length) { box.classList.remove('on'); return; }
       if (kata.length) {
         hasil = semua.map(function (v) {
-          var n = norm(v), skor = 0;
-          for (var i = 0; i < kata.length; i++) { var at = n.indexOf(kata[i]); if (at < 0) return null; skor += at === 0 ? 0 : (n.charAt(at - 1) === ' ' ? 1 : 3); }
+          var n = norm(v), rapat = n.replace(/ /g, ''), skor = 0;
+          for (var i = 0; i < kata.length; i++) {
+            var at = n.indexOf(kata[i]);
+            if (at < 0) {
+              if (rapat.indexOf(kata[i]) < 0) return null;
+              skor += 4;
+            } else {
+              skor += at === 0 ? 0 : (n.charAt(at - 1) === ' ' ? 1 : 3);
+            }
+          }
           return { v: v, s: skor };
         }).filter(Boolean).sort(function (a, b) { return a.s - b.s || a.v.length - b.v.length; }).map(function (x) { return x.v; });
       } else hasil = semua.slice();
@@ -6917,8 +7438,8 @@ function cocokCari(teks, q) {
       else if (e.key === 'Enter' && pilih > -1) { e.preventDefault(); ambil(pilih); }
       else if (e.key === 'Escape') box.classList.remove('on');
     });
-    // pointerdown + preventDefault: kolom tidak kehilangan fokus (keyboard HP tidak turun-naik) saat memilih
-    box.addEventListener('pointerdown', function (e) { if (e.target.closest('.cari-item')) e.preventDefault(); });
+    // Cegah blur saat klik scrollbar maupun item dropdown agar daftar tidak menutup tiba-tiba saat scroll.
+    box.addEventListener('pointerdown', function (e) { e.preventDefault(); });
     box.addEventListener('click', function (e) { var b = e.target.closest('.cari-item'); if (b) ambil(+b.getAttribute('data-i')); });
   }
   window.bmiPasangCari = pasang;

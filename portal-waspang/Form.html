@@ -2,8 +2,26 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Portal Waspang & Daily Report EMR - PT. Buana Menara Indonesia</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0A0B0E" id="metaThemeColor">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Portal Waspang">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="https://buanamenara.github.io/portal-ftth/icon-192.png">
+  <link rel="apple-touch-icon" href="https://buanamenara.github.io/portal-ftth/icon-192.png">
+  <title>Portal Waspang &amp; Daily Report EMR - PT. Buana Menara Indonesia</title>
+  <script>
+  (function () {
+    try {
+      if (localStorage.getItem('bmi_theme_v1') === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    } catch (e) {}
+  })();
+  </script>
   <script>
   (function () {
     if (window.google && window.google.script) return;
@@ -814,7 +832,7 @@
     }
     .slider:before {
       position: absolute;
-      content: ;
+      content: "";
       height: 18px;
       width: 18px;
       left: 3px;
@@ -1197,12 +1215,14 @@
 <!-- ===================== BMI POLISH v4 (gaya mockup Canva v4: classy, simple, modern) =====================
   Hanya tampilan: huruf, warna, garis, sudut, tombol, tabel. Tata letak & logika tidak berubah.
   Hapus seluruh blok ini (sampai 'akhir BMI POLISH') untuk kembali ke tampilan lama. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"></noscript>
 <style>
-  :root { --bmi-font: 'Inter', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif !important;  /* !important: paket animasi di bawah juga mengisi variabel ini */ }
-  * { font-family: var(--bmi-font); }
-  .report-preview-card, .report-preview-card * { font-family: 'Consolas', 'Courier New', monospace; }
+  :root { --bmi-font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif !important; --bmi-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace; }
+  body, button, input, select, textarea { font-family: var(--bmi-font); }
+  .report-preview-card, .report-preview-card *, code { font-family: var(--bmi-mono); }
   body { font-optical-sizing: auto; letter-spacing: -.003em; color: #191917; -webkit-font-smoothing: antialiased; }
   header { border-bottom-width: 3px; }
   .header-title h1 { font-weight: 600; }
@@ -1419,6 +1439,234 @@
   }
 </style>
 <!-- ===================== akhir BMI MOCKUP v2 ===================== -->
+<!-- ===================== BMI PRO MAX v5 (Unified Tokens, Light & Obsidian Dark Mode, WCAG 2.2 AA, Field Ergonomics) ===================== -->
+<style>
+  :root {
+    color-scheme: light;
+    --s-bg: #F8F4EA; --s-surface: #FFFFFF; --s-surface-2: #F3EDE0; --s-surface-hover: #FCF9F2;
+    --s-ink: #161513; --s-ink-2: #3D3A33; --s-muted: #5B574E;
+    --s-border: #E5DCC9; --s-border-strong: #D3C4A4;
+    --s-gold: #C9972C; --s-gold-hover: #B5851E; --s-gold-text: #855E0B;
+    --s-shadow-card: 0 1px 2px rgba(18,17,15,.04), 0 12px 32px -18px rgba(18,17,15,.12);
+    --s-ring: 0 0 0 3px rgba(201,151,44,.32);
+    --ease-out: cubic-bezier(.22, 1, .36, 1);
+    --gold: var(--s-gold); --gold-dark: var(--s-gold-text); --bg: var(--s-bg);
+  }
+  @keyframes popIn { from { opacity: 0; transform: scale(.96) translateY(8px); } to { opacity: 1; transform: none; } }
+  html { scroll-padding-top: 88px; scroll-padding-bottom: 108px; }
+  body { background: var(--s-bg) !important; color: var(--s-ink) !important; transition: background-color .22s var(--ease-out), color .22s var(--ease-out); }
+  button, a, input, select, textarea { touch-action: manipulation; }
+  :focus-visible { outline: 2px solid var(--s-gold) !important; outline-offset: 2px !important; }
+  .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+    border-color: var(--s-gold) !important; box-shadow: var(--s-ring) !important;
+  }
+
+  /* Tabular numerals & visual progress inside Daily Report */
+  .daily-box, .daily-box-input, .daily-box-total, .daily-box-plan, .achieve-table td, .boq-status-bar, #masterSowTable td:first-child {
+    font-variant-numeric: tabular-nums;
+  }
+  .ws-row-prog { display: block; height: 4px; border-radius: 99px; background: var(--s-surface-2); overflow: hidden; margin-top: 5px; max-width: 180px; }
+  .ws-row-prog i { display: block; height: 100%; border-radius: 99px; background: var(--s-gold); transition: width .25s var(--ease-out); }
+  .ws-row-prog.is-done i { background: #1B6E3D; }
+  .ws-row-prog.is-over i { background: #D97706; }
+
+  /* Fix broken BOQ desktop 2-column upload grid specificity + non-:has() fallback */
+  .wb-prev.show-prev { display: block !important; }
+  @media (min-width: 1280px) {
+    #viewBoq.wl-grid > .wb-up.card {
+      display: grid !important; grid-template-columns: minmax(0, 1.2fr) minmax(280px, 1fr);
+      column-gap: 24px; align-items: start;
+    }
+  }
+
+  /* Card elevation & WCAG AA muted text */
+  .card {
+    background: var(--s-surface); border-color: var(--s-border) !important;
+    box-shadow: var(--s-shadow-card) !important;
+    transition: background-color .22s var(--ease-out), border-color .22s var(--ease-out);
+  }
+  .wd-prev.card, .wb-up.card, .wl-drive {
+    background: linear-gradient(145deg, #13151C 0%, #090A0D 100%) !important;
+    border: 1px solid rgba(201,151,44,.26) !important;
+    box-shadow: 0 18px 42px -24px rgba(0,0,0,.55) !important;
+  }
+  .achieve-table th { color: var(--s-muted) !important; }
+  .btn-primary {
+    background: linear-gradient(180deg, var(--s-gold) 0%, var(--s-gold-hover) 100%) !important;
+    color: #11110F !important;
+    box-shadow: 0 6px 18px -10px rgba(201,151,44,.7);
+    transition: filter .18s var(--ease-out), transform .12s var(--ease-out);
+  }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.05); }
+  .btn-primary:active:not(:disabled) { transform: scale(.99); }
+
+  /* Header Theme Toggle Button */
+  .ws-theme-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px; min-width: 40px; min-height: 40px;
+    border-radius: 999px; border: 1px solid rgba(223,172,62,.36);
+    background: #1A1916; color: #F3D58D; cursor: pointer;
+    transition: background-color .18s, border-color .18s, color .18s;
+  }
+  .ws-theme-btn:hover { background: #2A2824; border-color: var(--s-gold); color: #FFFFFF; }
+  .ws-theme-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ws-theme-btn .ic-sun { display: none; }
+  html[data-theme="dark"] .ws-theme-btn .ic-moon { display: none; }
+  html[data-theme="dark"] .ws-theme-btn .ic-sun { display: block; }
+
+  /* Sticky Mobile Daily Report Action Bar */
+  #wsMobileQuickBar {
+    display: none; position: fixed; left: 12px; right: 12px;
+    bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 840;
+    background: rgba(11, 12, 15, .94); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(223, 172, 62, .35); border-radius: 16px;
+    padding: 8px 10px 8px 14px; color: #FFFFFF;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, .35);
+    align-items: center; justify-content: space-between; gap: 10px;
+  }
+  #wsMobileQuickBar .mq-info { font-size: 12.5px; font-weight: 700; line-height: 1.25; }
+  #wsMobileQuickBar .mq-info small { display: block; font-size: 11px; font-weight: 500; color: #D4CFC3; }
+  #wsMobileQuickBar .mq-acts { display: flex; gap: 6px; flex: none; }
+  #wsMobileQuickBar .mq-btn {
+    min-height: 40px; padding: 0 13px; border-radius: 999px; border: 0;
+    font: 700 12.5px var(--bmi-font); cursor: pointer;
+  }
+  #wsMobileQuickBar .mq-prev { background: rgba(255,255,255,.12); color: #F3D58D; }
+  #wsMobileQuickBar .mq-send { background: var(--s-gold); color: #11110F; }
+
+  /* Mobile ergonomics, safe-area & >=44px touch targets */
+  @media (max-width: 680px) {
+    #wsMobileQuickBar.show { display: flex; }
+    .nav-tabs { padding: 4px 0 calc(6px + env(safe-area-inset-bottom)) !important; border-radius: 0 !important; }
+    .nav-tab { color: var(--s-muted) !important; padding: 6px 4px !important; border-radius: 0 !important; }
+    .nav-tab.active { color: var(--s-ink) !important; background: none !important; }
+    body { padding-bottom: calc(136px + env(safe-area-inset-bottom)) !important; overflow-x: clip; }
+    #guideFab { bottom: calc(138px + env(safe-area-inset-bottom)) !important; }
+    #dailyVolumeForm .input-row:not(.wl-row1) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; gap: 8px !important; }
+    #dailyVolumeForm .input-row > .form-group { min-width: 0; }
+    #dailyVolumeForm input[type="date"] { min-width: 0 !important; width: 100% !important; max-width: 100% !important; padding: 10px 6px !important; font-size: 13.5px !important; }
+    #viewDaily .table-responsive-wrapper { max-height: 52vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    input:not([type="date"]), select, textarea, #manualBoqTable input, #manualBoqTable select, #sowTableSearchInp, #saranBody input, #saranBody textarea { font-size: 16px !important; }
+    .btn-done-toggle { min-height: 40px !important; padding: 6px 12px !important; }
+    .pill-btn, .chip-btn { min-height: 40px !important; padding: 8px 14px !important; }
+    .btn-remove-photo { width: 34px !important; height: 34px !important; font-size: 15px !important; }
+    #guideClose { width: 44px !important; height: 44px !important; }
+    #elektrikSubboxContainer button { min-height: 38px !important; padding: 6px 12px !important; }
+  }
+
+  /* ================= DARK MODE (Obsidian Gold — synced via bmi_theme_v1) ================= */
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --s-bg: #0A0B0E; --s-surface: #13151B; --s-surface-2: #1B1E26; --s-surface-hover: #212530;
+    --s-ink: #F5F2EB; --s-ink-2: #D4CFC3; --s-muted: #A6A092;
+    --s-border: #262A35; --s-border-strong: #3B4152;
+    --s-gold: #DFAC3E; --s-gold-hover: #EBC05A; --s-gold-text: #EBC05A;
+    --s-shadow-card: 0 1px 0 rgba(255,255,255,.04) inset, 0 16px 36px -22px rgba(0,0,0,.78);
+    --s-ring: 0 0 0 3px rgba(223,172,62,.38);
+    --bmi-dark: #1B202C; --bmi-gold: #DFAC3E; --bmi-ink: #F5F2EB; --bmi-mut: #A6A092;
+    --bmi-line: #262A35; --bmi-skel: #1D212B; --bmi-skel-hi: #292E3C;
+    --border: #262A35; --border-light: #262A35; --card-bg: #13151B;
+  }
+  html[data-theme="dark"] .card:not(.wd-prev):not(.wb-up):not(.wl-drive),
+  html[data-theme="dark"] .modal-content,
+  html[data-theme="dark"] #guideSheet,
+  html[data-theme="dark"] .bmi-pc,
+  html[data-theme="dark"] .db-dropdown,
+  html[data-theme="dark"] #dailyConfirmModal > div,
+  html[data-theme="dark"] #dailyConfirmModal > div > div:first-child,
+  html[data-theme="dark"] #dailyConfirmModal > div > div:last-child {
+    background: var(--s-surface) !important;
+    border-color: var(--s-border) !important;
+    color: var(--s-ink) !important;
+  }
+  html[data-theme="dark"] .section-title, html[data-theme="dark"] #dailyConfirmModal h3,
+  html[data-theme="dark"] #dailyConfirmModal h4, html[data-theme="dark"] strong,
+  html[data-theme="dark"] #boqParsedSummaryTitle, html[data-theme="dark"] .achieve-table td {
+    color: var(--s-ink) !important;
+  }
+  html[data-theme="dark"] .form-group label, html[data-theme="dark"] p,
+  html[data-theme="dark"] [id^="badge_status_"] > span, html[data-theme="dark"] .btn-done-toggle,
+  html[data-theme="dark"] #viewDaily [style*="color: #334155"], html[data-theme="dark"] #viewDaily [style*="color: #475569"] {
+    color: var(--s-ink-2) !important;
+  }
+  html[data-theme="dark"] [id^="badge_status_"].st-done > span::before { background: #4ADE80 !important; }
+  html[data-theme="dark"] .btn-done-toggle.is-done { color: #86EFAC !important; }
+  html[data-theme="dark"] .form-group input, html[data-theme="dark"] .form-group select, html[data-theme="dark"] .form-group textarea,
+  html[data-theme="dark"] #manualBoqTable select, html[data-theme="dark"] #manualBoqTable input,
+  html[data-theme="dark"] #sowTableSearchInp, html[data-theme="dark"] .daily-box-unit, html[data-theme="dark"] .daily-box-total, html[data-theme="dark"] .daily-box-plan {
+    background-color: var(--s-surface-2) !important;
+    border-color: var(--s-border-strong) !important;
+    color: var(--s-ink) !important;
+  }
+  html[data-theme="dark"] .daily-box-input, html[data-theme="dark"] #manualBoqTable input[type=number] {
+    background: rgba(223,172,62,.16) !important; border-color: rgba(223,172,62,.48) !important; color: #FDE68A !important;
+  }
+  html[data-theme="dark"] .achieve-table { background: var(--s-surface) !important; border-color: var(--s-border) !important; }
+  html[data-theme="dark"] .achieve-table thead th { background: #101218 !important; color: var(--s-muted) !important; border-color: var(--s-border) !important; }
+  html[data-theme="dark"] .achieve-table thead th[style*="#b88628"] { background: #8E6514 !important; color: #FFFFFF !important; }
+  html[data-theme="dark"] .achieve-table tbody tr:not(.header-row),
+  html[data-theme="dark"] .achieve-table tbody tr:not(.header-row) td {
+    background: var(--s-surface) !important; color: var(--s-ink) !important; border-color: var(--s-border) !important;
+  }
+  html[data-theme="dark"] .achieve-table tbody tr:not(.header-row):hover td { background: var(--s-surface-hover) !important; }
+  html[data-theme="dark"] .achieve-table td, html[data-theme="dark"] .achieve-table th, html[data-theme="dark"] .section-title {
+    border-color: var(--s-border) !important;
+  }
+  html[data-theme="dark"] .achieve-table tbody tr.header-row,
+  html[data-theme="dark"] .achieve-table tbody tr.header-row td,
+  html[data-theme="dark"] .achieve-table tbody tr.header-row:hover td {
+    background: #1B202C !important; color: #F5D07A !important;
+  }
+  html[data-theme="dark"] #dailyTotalsWarn,
+  html[data-theme="dark"] [style*="background: #fffbeb"], html[data-theme="dark"] [style*="background: #fef3c7"] {
+    background: rgba(245,158,11,.14) !important; border-color: rgba(245,158,11,.36) !important; color: #FDE68A !important;
+  }
+  html[data-theme="dark"] [style*="background: #eff6ff"], html[data-theme="dark"] [style*="background:#eff6ff"] {
+    background: rgba(59,130,246,.14) !important; border-color: rgba(96,165,250,.32) !important; color: #BFDBFE !important;
+  }
+  html[data-theme="dark"] [style*="background: #dcfce7"], html[data-theme="dark"] [style*="background:#dcfce7"], html[data-theme="dark"] [style*="background: #f0fdf4"] {
+    background: rgba(34,197,94,.14) !important; border-color: rgba(74,222,128,.32) !important; color: #BBF7D0 !important;
+  }
+  html[data-theme="dark"] [style*="background: #fef2f2"], html[data-theme="dark"] [style*="background:#fef2f2"] {
+    background: rgba(239,68,68,.14) !important; border-color: rgba(248,113,113,.32) !important; color: #FECACA !important;
+  }
+  html[data-theme="dark"] .wl-ico { background: rgba(223,172,62,.14) !important; color: var(--s-gold) !important; }
+  html[data-theme="dark"] .wl-seg, html[data-theme="dark"] .wl-chips button, html[data-theme="dark"] .wl-cat button,
+  html[data-theme="dark"] .pill-btn, html[data-theme="dark"] .chip-btn, html[data-theme="dark"] #guideSheet .meta span,
+  html[data-theme="dark"] .btn-secondary, html[data-theme="dark"] #btnOwnerModeToggle, html[data-theme="dark"] #btnDailyFilterToggle,
+  html[data-theme="dark"] #btnCreateDriveFolders, html[data-theme="dark"] #viewPhoto .btn-secondary[onclick*="multiFileInput"],
+  html[data-theme="dark"] #dailyConfirmModal .btn-secondary {
+    background: var(--s-surface-2) !important; border-color: var(--s-border-strong) !important; color: var(--s-ink-2) !important;
+  }
+  html[data-theme="dark"] .wl-seg button.on, html[data-theme="dark"] .wl-chips button.on, html[data-theme="dark"] .wl-cat button.on,
+  html[data-theme="dark"] .pill-btn.active, html[data-theme="dark"] .chip-btn.active {
+    background: var(--s-gold) !important; border-color: var(--s-gold) !important; color: #0B0C0F !important;
+  }
+  html[data-theme="dark"] .upload-zone, html[data-theme="dark"] #elektrikSubboxContainer, html[data-theme="dark"] #photoDestPreviewBox {
+    background: var(--s-surface-2) !important; border-color: var(--s-border-strong) !important; color: var(--s-ink) !important;
+  }
+  html[data-theme="dark"] #viewDaily [style*="background: #f8fafc"],
+  html[data-theme="dark"] #dailyConfirmModal [style*="background: #f8fafc"],
+  html[data-theme="dark"] #dailyConfirmModal [style*="background: #f1f5f9"] {
+    background: var(--s-surface-2) !important; border-color: var(--s-border) !important; color: var(--s-ink-2) !important;
+  }
+  html[data-theme="dark"] .nav-tabs { background: #101218 !important; border-color: var(--s-border) !important; }
+  html[data-theme="dark"] .nav-tab.active { color: #11110F !important; }
+  html[data-theme="dark"] .db-dropdown a { color: var(--s-ink) !important; }
+  html[data-theme="dark"] .db-dropdown a:hover { background: var(--s-surface-hover) !important; }
+  @media (min-width: 900px) {
+    html[data-theme="dark"] header { box-shadow: 0 -16px 0 16px var(--s-bg) !important; border: 1px solid rgba(223,172,62,.24); }
+  }
+  @media (max-width: 680px) {
+    html[data-theme="dark"] .nav-tab.active { color: var(--s-gold) !important; }
+    html[data-theme="dark"] .daily-table tbody tr { background: var(--s-surface-2) !important; border-color: var(--s-border) !important; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  }
+</style>
+<!-- ===================== akhir BMI PRO MAX v5 ===================== -->
 </head>
 <body>
 <script>window.BMI_TITLE = 'PORTAL WASPANG';</script>
@@ -1604,7 +1852,7 @@
       var b = $('bmiTop'); if (!b) return; topCount = Math.max(0, topCount - 1);
       if (topCount > 0) return;
       clearInterval(topTimer); clearTimeout(topGuard); b.style.width = '100%';
-      setTimeout(function () { b.classList.remove('on'); }, 300);
+      setTimeout(function () { if (!topCount) b.classList.remove('on'); }, 300);
       setTimeout(function () { if (!topCount) b.style.width = '0'; }, 700);
     }
   };
@@ -1618,7 +1866,7 @@
   };
   BMI.reset = function (btn) {
     if (!btn || !btn.dataset.bmiBusy) return;
-    btn.innerHTML = btn.dataset.bmiHtml; btn.disabled = !!btn.dataset.bmiDis;
+    btn.innerHTML = btn.dataset.bmiHtml; btn.disabled = false;
     btn.classList.remove('bmi-busy', 'bmi-btn-ok'); btn.removeAttribute('aria-busy');
     delete btn.dataset.bmiBusy; delete btn.dataset.bmiHtml; delete btn.dataset.bmiDis;
   };
@@ -2009,6 +2257,10 @@
         </div>
       </div>
       <div class="header-actions">
+        <button type="button" class="ws-theme-btn" id="bmiThemeBtn" aria-label="Ubah tema gelap atau terang" aria-pressed="false" title="Ubah tema gelap/terang">
+          <svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
         <!-- Portal FTTH dibuka di halaman PWA (tanpa banner Google); login FTTH yang tersimpan di perangkat dipakai otomatis. -->
         <a class="btn-header" href="https://buanamenara.github.io/portal-ftth/?p=ftth" target="_top"><span>🏠 <span class="hb-long">Portal </span>FTTH</span></a>
         <!-- Database: spreadsheet Waspang dan FTTH di tab baru, untuk akun RPM dan Waspang yang masuk lewat FTTH Project Control Portal.
@@ -4215,8 +4467,10 @@
         box.innerHTML = '';
       }
     }
+    let totalsFetchSeq = 0;
     async function refreshSharedTotals(cluster, force) {
       if (!cluster) return false;
+      const mySeq = ++totalsFetchSeq;
       const ck = normalizeClusterKey(cluster);
       let hasLocalData = !!(sharedTotalsMem[ck]);
       if (!hasLocalData) {
@@ -4224,14 +4478,15 @@
       }
       if (!hasLocalData) {
         sharedTotalsStatus[cluster] = 'muat';
-        tampilStatusTotal();
+        const tb = document.getElementById('dailyTableBody');
+        if (tb && window.BMI && BMI.skelRows && getActiveDailyCluster() === cluster) BMI.skelRows(tb, 6, 4);
       }
+      tampilStatusTotal();
       const d = await fetchClusterData(cluster, force);
+      if (mySeq !== totalsFetchSeq) return false;
       if (!d) {
-        if (!hasLocalData) {
-          sharedTotalsStatus[cluster] = 'gagal';
-          tampilStatusTotal();
-        }
+        sharedTotalsStatus[cluster] = 'gagal';
+        tampilStatusTotal();
         return false;
       }
       sharedTotalsStatus[cluster] = 'ok';
@@ -4399,12 +4654,13 @@
       if (items.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="6" style="text-align: center; padding: 24px 14px; color: #64748b; font-size: 0.82rem;">
-              📭 <strong>Belum ada material yang dipilih untuk cluster "${cluster || 'pilihan'}".</strong><br>
-              Silakan buka tab <strong>📊 BOQ Plan</strong> untuk memilih material yang digunakan pada cluster ini, atau klik tombol <strong>👁️ Lihat Semua Item</strong> di atas.
+            <td colspan="6" style="text-align: center; padding: 24px 14px; color: var(--s-muted, #64748b); font-size: 0.82rem;">
+              <strong>Belum ada material yang dipilih untuk cluster "${escOpt(cluster || 'pilihan')}".</strong><br>
+              Silakan buka tab <strong>BOQ Plan</strong> untuk memilih material yang digunakan pada cluster ini, atau klik tombol <strong>Lihat Semua Item</strong> di atas.
             </td>
           </tr>
         `;
+        if (typeof updateMobileDailyBar === 'function') updateMobileDailyBar();
         return;
       }
 
@@ -4413,45 +4669,48 @@
 
       dailyItemGroups(items, categoriesOrder).forEach(({ title: catName, items: catItems }) => {
         {
-          htmlRows += `<tr class="header-row" style="background: var(--bmi-dark) !important; color: #ffffff !important;"><td colspan="6" style="background: var(--bmi-dark) !important; color: #ffffff !important; padding: 9px 12px; font-weight: 800; border-left: 4px solid var(--bmi-gold); font-size: 0.8rem; letter-spacing: 0.4px;">${catName}</td></tr>`;
+          htmlRows += `<tr class="header-row" style="background: var(--bmi-dark) !important; color: #ffffff !important;"><td colspan="6" style="background: var(--bmi-dark) !important; color: #ffffff !important; padding: 9px 12px; font-weight: 800; border-left: 4px solid var(--bmi-gold); font-size: 0.8rem; letter-spacing: 0.4px;">${escOpt(catName)}</td></tr>`;
           catItems.forEach(item => {
+            const safeKey = escOpt(item.key);
             const planVal = item.volume || 0;
             const prevVal = getPreviousCumulative(cluster, item.key);
-            const initialToday = keptToday[item.key] || 0;
+            const initialToday = Math.max(0, keptToday[item.key] || 0);
             const total = prevVal + initialToday;
             const isDone = isItemMarkedCompleted(cluster, item.key);
             const sts = getItemStatus(total, planVal, isDone);
+            const pct = planVal > 0 ? Math.min(100, Math.round((total / planVal) * 100)) : (total > 0 ? 100 : 0);
+            const progCls = isDone ? 'is-done' : (planVal > 0 && total > planVal ? 'is-over' : '');
 
             const totalReadOnly = isOwnerMode ? '' : 'readonly';
             const totalStyle = isOwnerMode 
               ? 'border: 2px solid #d97706 !important; background: #fffbeb !important; font-weight: 800 !important; cursor: text;' 
               : '';
             const totalTitle = isOwnerMode 
-              ? '✏️ Edit Total (RPM): perubahan tersimpan untuk semua perangkat' 
+              ? 'Edit Total (RPM): perubahan tersimpan untuk semua perangkat' 
               : 'Terkunci (hanya akun RPM yang dapat mengedit Total)';
 
             htmlRows += `
               <tr>
-                <td>&nbsp;&nbsp;↳ <strong>${itemNameInGroup(item)}</strong></td>
+                <td>&nbsp;&nbsp;↳ <strong>${escOpt(itemNameInGroup(item))}</strong><span class="ws-row-prog ${progCls}" aria-hidden="true"><i style="width:${pct}%"></i></span></td>
                 <td style="text-align: center;">
-                  <div class="daily-box daily-box-unit">${item.unit || '-'}</div>
+                  <div class="daily-box daily-box-unit">${escOpt(item.unit || '-')}</div>
                 </td>
                 <td style="text-align: center;">
-                  <input type="number" id="inp_today_${item.key}" min="0" value="${initialToday}" oninput="onDailyValChange('${item.key}')" class="daily-box daily-box-input">
+                  <input type="number" inputmode="numeric" id="inp_today_${safeKey}" min="0" value="${initialToday}" oninput="onDailyValChange('${safeKey}')" class="daily-box daily-box-input">
                 </td>
                 <td style="text-align: center;">
-                  <input type="number" id="inp_total_${item.key}" min="0" value="${total}" ${totalReadOnly} style="${totalStyle}" oninput="onOwnerTotalInput('${item.key}')" onchange="onOwnerTotalCommit('${item.key}')" class="daily-box daily-box-total" title="${totalTitle}">
+                  <input type="number" inputmode="numeric" id="inp_total_${safeKey}" min="0" value="${total}" ${totalReadOnly} style="${totalStyle}" oninput="onOwnerTotalInput('${safeKey}')" onchange="onOwnerTotalCommit('${safeKey}')" class="daily-box daily-box-total" title="${totalTitle}">
                 </td>
                 <td style="text-align: center;">
-                  <div class="daily-box daily-box-plan" id="txt_plan_${item.key}">${planVal}</div>
+                  <div class="daily-box daily-box-plan" id="txt_plan_${safeKey}">${planVal}</div>
                 </td>
                 <td style="text-align: center;">
                   <div style="display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap;">
-                    <span id="badge_status_${item.key}">
+                    <span id="badge_status_${safeKey}">
                       ${sts.badgeHtml}
                     </span>
-                    <button type="button" class="btn-done-toggle" onclick="toggleItemDone('${item.key}')" title="Klik untuk tandai item ini selesai" style="background: ${isDone ? '#dcfce7' : '#f0fdf4'}; color: ${isDone ? '#15803d' : '#166534'}; border: 1.5px solid ${isDone ? '#16a34a' : '#86efac'}; padding: 3px 8px; border-radius: 6px; font-size: 0.68rem; font-weight: 700; cursor: pointer; transition: all 0.15s ease;">
-                      ${isDone ? '✅ Selesai' : '✔️ Selesai'}
+                    <button type="button" class="btn-done-toggle" onclick="toggleItemDone('${safeKey}')" title="Klik untuk tandai item ini selesai" style="background: ${isDone ? '#dcfce7' : '#f0fdf4'}; color: ${isDone ? '#15803d' : '#166534'}; border: 1.5px solid ${isDone ? '#16a34a' : '#86efac'}; padding: 3px 8px; border-radius: 6px; font-size: 0.68rem; font-weight: 700; cursor: pointer; transition: all 0.15s ease;">
+                      ${isDone ? 'Selesai' : 'Tandai Selesai'}
                     </button>
                   </div>
                 </td>
@@ -4462,6 +4721,7 @@
       });
 
       tbody.innerHTML = htmlRows;
+      if (typeof updateMobileDailyBar === 'function') updateMobileDailyBar();
     }
 
     function onDailyValChange(itemKey) {
@@ -4470,8 +4730,9 @@
       const elPlan = document.getElementById(`txt_plan_${itemKey}`);
       if (!elToday || !elPlan) return;
 
-      const todayVal = parseInt(elToday.value) || 0;
-      const planVal = parseInt(elPlan.innerText) || 0;
+      let todayVal = parseInt(elToday.value, 10) || 0;
+      if (todayVal < 0) { todayVal = 0; elToday.value = 0; }
+      const planVal = parseInt(elPlan.innerText, 10) || 0;
       const prevVal = getPreviousCumulative(cluster, itemKey);
       
       const newTotal = prevVal + todayVal;
@@ -4485,7 +4746,25 @@
         bEl.innerHTML = sts.badgeHtml;
       }
 
+      if (typeof updateMobileDailyBar === 'function') updateMobileDailyBar();
       renderDailyPreview();
+    }
+
+    // Gabungkan item BOQ aktif dengan item non-BOQ yang diisi Today > 0 saat mode "Lihat Semua Item" aktif.
+    function getReportItemsForCluster(cluster) {
+      const base = getClusterItems(cluster).slice();
+      const seen = {};
+      base.forEach(it => { seen[it.key] = true; });
+      document.querySelectorAll('#dailyTableBody input[id^="inp_today_"]').forEach(el => {
+        const key = el.id.slice('inp_today_'.length);
+        const val = Math.max(0, parseInt(el.value, 10) || 0);
+        if (val > 0 && !seen[key]) {
+          const m = catalogItemFor(key);
+          base.push(m ? Object.assign({ volume: 0 }, m) : { key: key, name: key, cat: 'Lain-lain', unit: 'pcs', volume: 0 });
+          seen[key] = true;
+        }
+      });
+      return base;
     }
 
     // Baris *ACHIEVMENT TODAY/TOTAL/BOQ PLAN* per kategori (untuk pesan laporan dan kolom Ringkasan Pencapaian di sheet).
@@ -4493,7 +4772,7 @@
     function buildDailyAchievText(cluster, esc) {
       esc = esc || (v => v);
       const isCluster = isClusterSow(cluster);
-      const items = getClusterItems(cluster);
+      const items = getReportItemsForCluster(cluster);
 
       function getRowStr(key, volumePlan) {
         const elToday = document.getElementById(`inp_today_${key}`);
@@ -4569,10 +4848,29 @@ ${todayActivity}`;
       if (b) b.innerText = generateDailyReportText();
     }
 
-    function copyDailyText() {
+    async function copyDailyText() {
       const text = generateDailyReportText();
-      navigator.clipboard.writeText(text);
-      showToast("📋 Teks laporan berhasil disalin!");
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          showToast("Teks laporan berhasil disalin!");
+          return;
+        }
+      } catch (e) {}
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(ok ? "Teks laporan berhasil disalin!" : "Gagal menyalin otomatis. Pilih teks pratinjau lalu salin manual.");
+      } catch (e2) {
+        showToast("Gagal menyalin otomatis. Pilih teks pratinjau lalu salin manual.");
+      }
     }
 
     async function handleDailySubmit(e) {
@@ -4595,14 +4893,14 @@ ${todayActivity}`;
       const manpower = document.getElementById('dailyManpower').value.trim();
       const workHours = document.getElementById('dailyWorkHours').value.trim();
 
-      // Kumpulkan item yang ada volume hari ini
-      const items = getClusterItems(cluster);
+      // Kumpulkan item yang ada volume hari ini (termasuk item non-BOQ saat mode Lihat Semua Item)
+      const items = getReportItemsForCluster(cluster);
       const updatedItems = [];
       items.forEach(it => {
         const elToday = document.getElementById(`inp_today_${it.key}`);
         const elTotal = document.getElementById(`inp_total_${it.key}`);
-        const t = elToday ? (parseInt(elToday.value) || 0) : 0;
-        const tot = elTotal ? (parseInt(elTotal.value) || 0) : 0;
+        const t = elToday ? Math.max(0, parseInt(elToday.value, 10) || 0) : 0;
+        const tot = elTotal ? Math.max(0, parseInt(elTotal.value, 10) || 0) : 0;
         if (t > 0) {
           updatedItems.push({
             name: it.name,
@@ -4658,10 +4956,10 @@ ${todayActivity}`;
             </tr>
             ${data.updatedItems.map(it => `
               <tr style="border-bottom: 1px solid #e2e8f0;">
-                <td style="padding: 5px 8px; font-weight: 600; color: #0f172a;">${it.name}</td>
-                <td style="padding: 5px 8px; text-align: center; font-weight: 800; color: #b45309; background: #fef9c3;">+${it.today} ${it.unit}</td>
-                <td style="padding: 5px 8px; text-align: center; font-weight: 700; color: #0f172a;">${it.total} ${it.unit}</td>
-                <td style="padding: 5px 8px; text-align: center; color: #64748b;">${it.plan} ${it.unit}</td>
+                <td style="padding: 5px 8px; font-weight: 600; color: #0f172a;">${escOpt(it.name)}</td>
+                <td style="padding: 5px 8px; text-align: center; font-weight: 800; color: #b45309; background: #fef9c3;">+${it.today} ${escOpt(it.unit)}</td>
+                <td style="padding: 5px 8px; text-align: center; font-weight: 700; color: #0f172a;">${it.total} ${escOpt(it.unit)}</td>
+                <td style="padding: 5px 8px; text-align: center; color: #64748b;">${it.plan} ${escOpt(it.unit)}</td>
               </tr>
             `).join('')}
           </table>
@@ -4770,12 +5068,12 @@ ${todayActivity}`;
     function saveCurrentProgressAsCumulative() {
       const cluster = getActiveDailyCluster();
       const ck = normalizeClusterKey(cluster);
-      const cum = {};
-      const items = getClusterItems(cluster);
+      const cum = Object.assign({}, sharedTotalsMem[ck] || {});
+      const items = getReportItemsForCluster(cluster);
       items.forEach(it => {
         const el = document.getElementById(`inp_total_${it.key}`);
         if (el) {
-          cum[it.key] = parseInt(el.value) || 0;
+          cum[it.key] = Math.max(0, parseInt(el.value, 10) || 0);
         } else {
           cum[it.key] = getPreviousCumulative(cluster, it.key);
         }
@@ -4795,7 +5093,11 @@ ${todayActivity}`;
       dailyFilterOnlyActive = !dailyFilterOnlyActive;
       const btn = document.getElementById('btnDailyFilterToggle');
       if (btn) {
-        btn.innerHTML = dailyFilterOnlyActive ? '👁️ Lihat Semua Item' : '🎯 Hanya Item Aktif BOQ';
+        btn.textContent = dailyFilterOnlyActive ? 'Lihat Semua Item' : 'Hanya Item Aktif BOQ';
+      }
+      const badge = document.getElementById('dailyFilterStatusBadge');
+      if (badge) {
+        badge.textContent = dailyFilterOnlyActive ? 'Item Aktif BOQ Saja' : 'Semua Item Katalog';
       }
       renderDailyTable();
     }
@@ -4848,13 +5150,18 @@ ${todayActivity}`;
     }
 
     function resetAllAppData() {
-      if (!confirm("⚠️ Apakah Anda yakin ingin mengosongkan seluruh data lokal (BOQ & cache)? URL Apps Script akan tetap dipertahankan.")) {
+      if (!confirm("Apakah Anda yakin ingin mengosongkan seluruh cache lokal Portal Waspang? Sesi login dan pengaturan tetap aman.")) {
         return;
       }
-      const cfg = getConfig();
-      localStorage.clear();
-      localStorage.setItem(STORAGE_CONFIG, JSON.stringify(cfg));
-      showToast("🗑️ Seluruh data lokal telah dikosongkan. Pengaturan bot tetap tersimpan!");
+      // Hanya hapus key waspang_* lokal agar sesi Portal FTTH, Gateway, dan preferensi tema tidak ikut terhapus!
+      const keep = { [STORAGE_CONFIG]: true, [STORAGE_WS_SESSION]: true, 'waspang_data_reset': true };
+      const toRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.indexOf('waspang_') === 0 && !keep[k]) toRemove.push(k);
+      }
+      toRemove.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+      showToast("Cache lokal Waspang telah dikosongkan. Sesi login tetap tersimpan!");
       setTimeout(() => location.reload(), 800);
     }
 
@@ -5797,9 +6104,9 @@ ${todayActivity}`;
           <tr>
             <td style="font-weight: 700; color: var(--bmi-dark);">${escOpt(cl)}${mapHtml}</td>
             <td style="text-align: center; font-weight: 700; color: #b88628;">${totTiang} Btg</td>
-            <td style="font-size: 0.72rem; color: #475569;">${tiangDetail}</td>
-            <td style="text-align: center; font-size: 0.72rem;">${cableStr}</td>
-            <td style="text-align: center; font-size: 0.72rem;">${fatStr}</td>
+            <td style="font-size: 0.72rem; color: #475569;">${escOpt(tiangDetail)}</td>
+            <td style="text-align: center; font-size: 0.72rem;">${escOpt(cableStr)}</td>
+            <td style="text-align: center; font-size: 0.72rem;">${escOpt(fatStr)}</td>
             <td style="text-align: center; color: #64748b;">${accCount} pcs (${accItems.length} tipe)</td>
           </tr>
           ${(boqParseChecks[cl] || []).length ? `
@@ -5810,12 +6117,14 @@ ${todayActivity}`;
           </tr>` : ''}
         `;
       }).join('');
+      const prevWrap = document.getElementById('boqParsedPreviewBox');
+      if (prevWrap && prevWrap.closest && prevWrap.closest('.wb-prev')) prevWrap.closest('.wb-prev').classList.add('show-prev');
     }
 
     // Terapkan BOQ yang Diunggah: Otomatis Menyesuaikan dan Menyimpan Item Material
     async function applyParsedBoqToSystem() {
       if (!parsedBoqData || Object.keys(parsedBoqData).length === 0) {
-        showToast('⚠️ Tidak ada data BOQ untuk diterapkan.');
+        showToast('Tidak ada data BOQ untuk diterapkan.');
         return;
       }
 
@@ -5824,12 +6133,22 @@ ${todayActivity}`;
         return;
       }
 
-      // Simpan di bawah nama DATA BASE yang dipilih di pratinjau, bukan nama dari file Excel.
+      // Simpan di bawah nama DATA BASE yang dipilih di pratinjau dan gabungkan key duplikat jika beberapa file memetakan cluster sama.
       const mapped = {};
       Object.keys(parsedBoqData).forEach((cl, idx) => {
         const sel = document.getElementById('boqMapSel_' + idx);
         const target = sel && sel.value ? sel.value : cl;
-        mapped[target] = (mapped[target] || []).concat(parsedBoqData[cl] || []);
+        if (!mapped[target]) mapped[target] = [];
+        const byKey = {};
+        mapped[target].forEach((it, i) => { byKey[it.key] = i; });
+        (parsedBoqData[cl] || []).forEach(it => {
+          if (it.key && Object.prototype.hasOwnProperty.call(byKey, it.key)) {
+            mapped[target][byKey[it.key]] = Object.assign({}, mapped[target][byKey[it.key]], { volume: (Number(mapped[target][byKey[it.key]].volume) || 0) + (Number(it.volume) || 0) });
+          } else {
+            byKey[it.key] = mapped[target].length;
+            mapped[target].push(Object.assign({}, it));
+          }
+        });
       });
       parsedBoqData = mapped;
 
@@ -6245,19 +6564,19 @@ ${todayActivity}`;
                 <option value="CUSTOM" ${item.isCustom ? 'selected' : ''}>-- Ketik Kustom --</option>
               </select>
               <div id="custom_mat_box_${idx}" style="display: ${item.isCustom ? 'block' : 'none'}; margin-top: 4px;">
-                <input type="text" id="inp_custom_name_${idx}" value="${item.name || ''}" oninput="onCustomNameInput(${idx}, this.value)" placeholder="Ketik nama material kustom..." style="width: 100%; font-size: 0.74rem; padding: 4px 6px; border: 1px solid var(--bmi-gold); border-radius: 4px;">
+                <input type="text" id="inp_custom_name_${idx}" value="${escOpt(item.name || '')}" oninput="onCustomNameInput(${idx}, this.value)" placeholder="Ketik nama material kustom..." style="width: 100%; font-size: 0.74rem; padding: 4px 6px; border: 1px solid var(--bmi-gold); border-radius: 4px;">
               </div>
             </td>
             <td style="vertical-align: middle;">
               <span id="txt_cat_${idx}" style="background: #f1f5f9; padding: 3px 8px; border-radius: 4px; font-weight: 600; font-size: 0.72rem; color: #334155;">
-                ${item.cat ? itemCategory(item) : '-'}
+                ${escOpt(item.cat ? itemCategory(item) : '-')}
               </span>
             </td>
             <td style="text-align: center; vertical-align: middle;">
-              <input type="text" id="inp_unit_${idx}" value="${item.unit || '-'}" onchange="onUnitChange(${idx}, this.value)" style="width: 65px; text-align: center; font-size: 0.75rem; padding: 4px; border: 1px solid #cbd5e1; border-radius: 4px;">
+              <input type="text" id="inp_unit_${idx}" value="${escOpt(item.unit || '-')}" onchange="onUnitChange(${idx}, this.value)" style="width: 65px; text-align: center; font-size: 0.75rem; padding: 4px; border: 1px solid #cbd5e1; border-radius: 4px;">
             </td>
             <td style="text-align: center; vertical-align: middle;">
-              <input type="number" id="inp_vol_${idx}" min="0" value="${item.volume || 0}" onchange="onVolumeChange(${idx}, this.value)" style="width: 90px; text-align: center; font-weight: 700; font-size: 0.82rem; padding: 5px; border: 1.5px solid var(--border); border-radius: 4px;">
+              <input type="number" inputmode="numeric" id="inp_vol_${idx}" min="0" value="${Math.max(0, Number(item.volume) || 0)}" onchange="onVolumeChange(${idx}, this.value)" style="width: 90px; text-align: center; font-weight: 700; font-size: 0.82rem; padding: 5px; border: 1.5px solid var(--border); border-radius: 4px;">
             </td>
             <td style="text-align: center; vertical-align: middle;">
               <button type="button" onclick="deleteManualMaterialRow(${idx})" style="background: none; border: none; cursor: pointer; color: #ef4444; font-size: 1.1rem; padding: 4px;" title="Hapus material ini">🗑️</button>
@@ -6335,16 +6654,17 @@ ${todayActivity}`;
         return;
       }
 
-      // Pastikan data yang tersimpan hanya baris yang memiliki nama material
+      // Pastikan data yang tersimpan hanya baris yang memiliki nama material dengan key unik
       const validRows = [];
-      currentManualEditingRows.forEach(row => {
+      const baseTs = Date.now();
+      currentManualEditingRows.forEach((row, idx) => {
         if (row.name && row.name.trim().length > 0) {
           validRows.push({
-            key: row.key || ('mat_' + Date.now()),
+            key: row.key || ('mat_' + baseTs + '_' + idx),
             name: row.name.trim(),
             cat: row.cat || 'Lain-lain',
             unit: row.unit || 'pcs',
-            volume: parseInt(row.volume) || 0
+            volume: Math.max(0, parseInt(row.volume, 10) || 0)
           });
         }
       });
@@ -6741,9 +7061,11 @@ ${todayActivity}`;
       const on = isPhotoSiteManual();
       const inp = document.getElementById('photoSiteManual');
       const sel = document.getElementById('photoSiteSelect'), search = document.getElementById('photoSiteSearch');
+      const regSel = sel && sel.parentNode ? sel.parentNode.querySelector('.region-pilih') : null;
       if (inp) { inp.style.display = on ? '' : 'none'; inp.required = on; }
       if (sel) { sel.style.display = on ? 'none' : ''; sel.required = !on; }
       if (search) search.style.display = on ? 'none' : '';
+      if (regSel && regSel.options && regSel.options.length > 1) regSel.style.display = on ? 'none' : '';
       if (on && inp) inp.focus();
       onPhotoSiteChange();
     }
@@ -6802,7 +7124,7 @@ ${todayActivity}`;
       }
 
       const prevVal = sel.value;
-      sel.innerHTML = sows.map(s => `<option value="${s}">${s}</option>`).join('');
+      sel.innerHTML = sows.map(s => `<option value="${escOpt(s)}">${escOpt(s)}</option>`).join('');
       if (sows.includes(prevVal)) {
         sel.value = prevVal;
       } else {
@@ -6812,9 +7134,10 @@ ${todayActivity}`;
       if (badge) badge.innerText = sel.value;
 
       if (pillsBox) {
-        pillsBox.innerHTML = sows.map(s => `
-          <button type="button" class="pill-btn ${s === sel.value ? 'active' : ''}" onclick="setPhotoSowPill('${s}')">${s}</button>
-        `).join('');
+        pillsBox.innerHTML = sows.map(s => {
+          const safeS = escOpt(s);
+          return `<button type="button" class="pill-btn ${s === sel.value ? 'active' : ''}" data-sow="${safeS}" onclick="setPhotoSowPill(this.dataset.sow)">${safeS}</button>`;
+        }).join('');
       }
     }
 
@@ -6849,14 +7172,14 @@ ${todayActivity}`;
       }
 
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: #94a3b8; padding: 16px;">Tidak ada data SOW yang cocok dengan "${filterText}".</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: var(--s-muted, #94a3b8); padding: 16px;">Tidak ada data SOW yang cocok dengan "${escOpt(filterText)}".</td></tr>`;
         return;
       }
 
       tbody.innerHTML = filtered.map(item => {
         const isRowActive = (item.name === activeSite && item.sow === activeSow);
-        const bgStyle = isRowActive ? 'background: #fef9c3; border-left: 4px solid var(--bmi-gold); font-weight: bold;' : '';
-        const activeBadge = isRowActive ? '<span style="display: inline-block; margin-left: 6px; background: #16a34a; color: #fff; font-size: 0.65rem; padding: 1px 6px; border-radius: 6px; font-weight: bold;">Sedang Aktif ✅</span>' : '';
+        const bgStyle = isRowActive ? 'background: rgba(201,151,44,.14); border-left: 4px solid var(--bmi-gold); font-weight: bold;' : '';
+        const activeBadge = isRowActive ? '<span style="display: inline-block; margin-left: 6px; background: #16a34a; color: #fff; font-size: 0.65rem; padding: 1px 6px; border-radius: 6px; font-weight: bold;">Sedang Aktif</span>' : '';
         
         let sowColor = '#dbeafe';
         let sowTextColor = '#1e40af';
@@ -6867,15 +7190,15 @@ ${todayActivity}`;
         else if (item.sow === 'FWA') { sowColor = '#f1f5f9'; sowTextColor = '#334155'; }
 
         return `
-          <tr style="cursor: pointer; transition: background 0.15s ease; ${bgStyle}" onclick="selectSiteAndSowByNo(${item.no})" onmouseover="if(!${isRowActive}) this.style.background='#f1f5f9'" onmouseout="if(!${isRowActive}) this.style.background='transparent'">
-            <td style="text-align: center; color: #64748b; font-weight: bold;">${item.no}</td>
+          <tr style="cursor: pointer; transition: background 0.15s ease; ${bgStyle}" onclick="selectSiteAndSowByNo(${Number(item.no) || 0})">
+            <td style="text-align: center; color: var(--s-muted, #64748b); font-weight: bold;">${Number(item.no) || 0}</td>
             <td style="color: var(--bmi-dark);">
-              <span style="font-size: 0.78rem;">${item.name}</span> ${activeBadge}
-              <span style="font-size: 0.68rem; color: #3b82f6; display: block; margin-top: 2px;">👉 Klik untuk sinkronkan seluruh form</span>
+              <span style="font-size: 0.78rem;">${escOpt(item.name)}</span> ${activeBadge}
+              <span style="font-size: 0.68rem; color: var(--s-gold-text, #855E0B); display: block; margin-top: 2px;">Klik untuk sinkronkan seluruh form</span>
             </td>
             <td style="text-align: center;">
               <span style="background: ${sowColor}; color: ${sowTextColor}; padding: 3px 8px; border-radius: 10px; font-weight: bold; font-size: 0.7rem;">
-                ${item.sow}
+                ${escOpt(item.sow)}
               </span>
             </td>
           </tr>
@@ -6995,7 +7318,7 @@ ${todayActivity}`;
       const infoEl = document.getElementById('photoDestPathText');
       if (!infoEl) return;
       const { path, targetFileName } = getPhotoTargetInfo(0);
-      infoEl.innerHTML = `<code>${path}</code><br>📄 Format Nama: <code>${targetFileName}</code>`;
+      infoEl.innerHTML = `<code>${escOpt(path)}</code><br>Format Nama: <code>${escOpt(targetFileName)}</code>`;
     }
 
     // Nama file tujuan di Drive; file PDF memakai pola nama yang sama dengan akhiran .pdf.
@@ -7485,30 +7808,33 @@ ${todayActivity}`;
       btn.innerText = `KIRIM FOTO KE DRIVE & WA`;
 
       if (sendSuccess) {
+        const safeUrl = /^https:\/\//i.test(String(returnedFolderUrl || '')) ? escOpt(returnedFolderUrl) : 'https://drive.google.com/drive/folders/1xY7LSgaZDiD4YvCGd2FW164IFVdtYGqZ';
         if (driveSuccess) {
-          showToast(waSent ? "🎉 Sukses! Foto tersimpan di Google Drive & terkirim ke WhatsApp!" : "📁 Foto tersimpan di Google Drive, tetapi belum terkirim ke WhatsApp.");
+          showToast(waSent ? "Sukses! Foto tersimpan di Google Drive & terkirim ke WhatsApp!" : "Foto tersimpan di Google Drive, tetapi belum terkirim ke WhatsApp.");
           if (statusBox) {
             statusBox.style.background = '#dcfce7';
             statusBox.style.border = '1.5px solid #86efac';
             statusBox.style.color = '#15803d';
             statusBox.innerHTML = `
-              <strong>✅ FOTO BERHASIL DIUNGGAH &amp; TERKIRIM!</strong><br>
+              <strong>FOTO BERHASIL DIUNGGAH &amp; TERKIRIM!</strong><br>
               Seluruh foto dokumentasi berhasil disimpan ke Google Drive${waSent ? ' dan dikirim ke grup WhatsApp' : ' (belum terkirim ke grup WhatsApp)'}.<br>
               <div style="margin-top: 6px;">
-                <a href="${returnedFolderUrl || 'https:\/\/drive.google.com/drive/folders/1xY7LSgaZDiD4YvCGd2FW164IFVdtYGqZ'}" target="_blank" style="display: inline-block; background: #15803d; color: #fff; padding: 4px 10px; border-radius: 4px; text-decoration: none; font-weight: bold; font-size: 0.74rem;">Buka Folder Dokumentasi di Google Drive ↗</a>
+                <a href="${safeUrl}" target="_blank" rel="noopener" style="display: inline-block; background: #15803d; color: #fff; padding: 6px 12px; border-radius: 999px; text-decoration: none; font-weight: bold; font-size: 0.76rem;">Buka Folder Dokumentasi di Google Drive ↗</a>
               </div>
             `;
           }
         } else {
-          showToast("⚠️ Foto terkirim, tapi gagal masuk ke Drive!");
+          showToast("Foto terkirim, tapi gagal masuk ke Drive!");
           if (statusBox) {
             statusBox.style.background = '#fef3c7';
             statusBox.style.border = '1.5px solid #fcd34d';
             statusBox.style.color = '#92400e';
-            statusBox.innerHTML = `⚠️ <strong>Foto terkirim</strong>, namun gagal masuk ke Google Drive karena: ${driveErrorMsg}`;
+            statusBox.innerHTML = `<strong>Foto terkirim</strong>, namun gagal masuk ke Google Drive karena: ${escOpt(driveErrorMsg)}`;
           }
         }
         showWaShare(photoItems.length + ' foto', caption + (driveSuccess ? '\n📁 *Folder Foto* : ' + (returnedFolderUrl || 'https:\/\/drive.google.com/drive/folders/1xY7LSgaZDiD4YvCGd2FW164IFVdtYGqZ') : ''));
+        // Bebaskan seluruh blob URL thumbnail agar memori iOS Safari tidak bocor saat upload banyak batch.
+        photoItems.forEach(p => { if (p && p.thumb) { try { URL.revokeObjectURL(p.thumb); } catch (e) {} } });
         photoItems = [];
         renderPhotoGallery();
         const nEl = document.getElementById('photoNotes');
@@ -7518,7 +7844,7 @@ ${todayActivity}`;
           statusBox.style.background = '#fef2f2';
           statusBox.style.border = '1.5px solid #fca5a5';
           statusBox.style.color = '#991b1b';
-          statusBox.innerHTML = `❌ <strong>Pengiriman foto belum berhasil:</strong> ${driveErrorMsg || 'Koneksi terputus atau server tidak merespon.'}`;
+          statusBox.innerHTML = `<strong>Pengiriman foto belum berhasil:</strong> ${escOpt(driveErrorMsg || 'Koneksi terputus atau server tidak merespon.')}`;
         }
         if (!networkLost) alert("Pengiriman foto belum berhasil. Pastikan Google Apps Script Web App aktif.");
       }
@@ -7527,7 +7853,7 @@ ${todayActivity}`;
     async function createSiteFoldersInDrive() {
       const cfg = getConfig();
       if (!cfg.scriptUrl || cfg.scriptUrl.trim().length === 0) {
-        alert("⚠️ URL Google Apps Script belum diisi di Pengaturan (⚙️). Silakan isi terlebih dahulu.");
+        alert("URL Google Apps Script belum diisi di Pengaturan. Silakan isi terlebih dahulu.");
         openConfigModal();
         return;
       }
@@ -7543,13 +7869,13 @@ ${todayActivity}`;
       const statusBox = document.getElementById('createDriveFolderStatus');
 
       btn.disabled = true;
-      btn.innerText = "⏳ Sedang membuat seluruh folder di Google Drive...";
+      btn.innerText = "Sedang membuat seluruh folder di Google Drive...";
       if (statusBox) {
         statusBox.style.display = "block";
         statusBox.style.background = "#eff6ff";
         statusBox.style.border = "1px solid #bfdbfe";
         statusBox.style.color = "#1e40af";
-        statusBox.innerHTML = `⏳ Sedang membuat struktur folder untuk <strong>${site}</strong> (${sow}) di Google Drive...`;
+        statusBox.innerHTML = `Sedang membuat struktur folder untuk <strong>${escOpt(site)}</strong> (${escOpt(sow)}) di Google Drive...`;
       }
 
       try {
@@ -7569,17 +7895,18 @@ ${todayActivity}`;
 
         const json = await res.json();
         if (json.status === "success") {
-          showToast("📁 Struktur folder Google Drive berhasil dibuat!");
+          showToast("Struktur folder Google Drive berhasil dibuat!");
+          const folderHref = /^https:\/\//i.test(String(json.siteFolderUrl || json.sowFolderUrl || '')) ? escOpt(json.siteFolderUrl || json.sowFolderUrl) : '#';
           if (statusBox) {
             statusBox.style.background = "#dcfce7";
             statusBox.style.border = "1px solid #86efac";
             statusBox.style.color = "#15803d";
             statusBox.innerHTML = `
-              <strong>✅ Struktur Folder Google Drive Berhasil Dibuat!</strong><br>
-              Folder Utama: <code>DOKUMENTASI FTTH / ${site}</code><br>
+              <strong>Struktur Folder Google Drive Berhasil Dibuat!</strong><br>
+              Folder Utama: <code>DOKUMENTASI FTTH / ${escOpt(site)}</code><br>
               Subfolder: <code>Elektrik (Terbuka/Tertutup &amp; OPM dengan FAT ID)</code>, <code>Pole view (FAT ID Line A-D)</code>, <code>Implementasi</code>, <code>Opname Lapangan</code>.<br>
               <div style="margin-top: 6px;">
-                <a href="${json.siteFolderUrl || json.sowFolderUrl}" target="_blank" style="display: inline-block; background: #15803d; color: #fff; padding: 4px 10px; border-radius: 4px; text-decoration: none; font-weight: bold; font-size: 0.74rem;">Buka Folder Site di Google Drive ↗</a>
+                <a href="${folderHref}" target="_blank" rel="noopener" style="display: inline-block; background: #15803d; color: #fff; padding: 6px 12px; border-radius: 999px; text-decoration: none; font-weight: bold; font-size: 0.76rem;">Buka Folder Site di Google Drive ↗</a>
               </div>
             `;
           }
@@ -7591,12 +7918,12 @@ ${todayActivity}`;
           statusBox.style.background = "#fef2f2";
           statusBox.style.border = "1.5px solid #fca5a5";
           statusBox.style.color = "#991b1b";
-          statusBox.innerHTML = `⚠️ Gagal membuat folder: ${err.message}. Pastikan Google Apps Script sudah dideploy dengan versi terbaru.`;
+          statusBox.innerHTML = `Gagal membuat folder: ${escOpt(err && err.message ? err.message : String(err))}. Pastikan Google Apps Script sudah dideploy dengan versi terbaru.`;
         }
       }
 
       btn.disabled = false;
-      btn.innerText = "📁 Buat Folder Site di Google Drive";
+      btn.innerText = "Buat Folder Site di Google Drive";
     }
 
     function updateDriveConnectionBanner() {
@@ -7659,12 +7986,12 @@ ${todayActivity}`;
           statusBox.style.background = "#dcfce7";
           statusBox.style.border = "1px solid #86efac";
           statusBox.style.color = "#15803d";
-          statusBox.innerHTML = `<strong>✅ KONEKSI BERHASIL!</strong><br>${data.message}<br>Target Drive: <code>${data.targetDriveFolder}</code>`;
+          statusBox.innerHTML = `<strong>KONEKSI BERHASIL!</strong><br>${escOpt(data.message)}<br>Target Drive: <code>${escOpt(data.targetDriveFolder)}</code>`;
         } else if (data.status === "gangguan") {
           statusBox.style.background = "#fefce8";
           statusBox.style.border = "1px solid #fde047";
           statusBox.style.color = "#854d0e";
-          statusBox.innerHTML = `<strong>⚠️ WEB APP AKTIF, ADA GANGGUAN</strong><br>${escOpt(data.message)}`;
+          statusBox.innerHTML = `<strong>WEB APP AKTIF, ADA GANGGUAN</strong><br>${escOpt(data.message)}`;
         } else {
           throw new Error("Respon tidak dikenali: " + JSON.stringify(data));
         }
@@ -7673,7 +8000,7 @@ ${todayActivity}`;
         statusBox.style.border = "1.5px solid #fca5a5";
         statusBox.style.color = "#991b1b";
         statusBox.innerHTML = `
-          <strong>❌ KONEKSI GAGAL:</strong> ${err.message}<br>
+          <strong>KONEKSI GAGAL:</strong> ${escOpt(err && err.message ? err.message : String(err))}<br>
           <div style="margin-top: 6px; font-size: 0.72rem; color: #7f1d1d;">
             <strong>Penyebab Umum:</strong><br>
             1. Web App belum diset <strong>Who has access: Anyone</strong> (Siapa saja). Jika diset 'Only myself', browser akan memblokir request karena CORS / Google Login.<br>
@@ -7812,6 +8139,102 @@ ${todayActivity}`;
   // BOQ Plan: preview hasil Excel di kartu putih tersendiri
   var pv = document.getElementById('boqParsedPreviewBox'), wbUp = document.querySelector('.wb-up');
   if (pv && wbUp) { var c = document.createElement('div'); c.className = 'card wb-prev'; wbUp.parentNode.insertBefore(c, wbUp.nextSibling); c.appendChild(pv); }
+})();
+</script>
+<!-- Sticky Mobile Daily Report Action Bar (BMI PRO MAX v5) -->
+<div id="wsMobileQuickBar" role="region" aria-label="Ringkasan input harian">
+  <div class="mq-info"><span id="mqCount">0 item diisi</span><small id="mqCluster">Laporan Harian</small></div>
+  <div class="mq-acts">
+    <button type="button" class="mq-btn mq-prev" id="mqJumpPrev">Pratinjau</button>
+    <button type="button" class="mq-btn mq-send" id="mqSendBtn">Kirim</button>
+  </div>
+</div>
+<script>
+/* BMI PRO MAX v5 — Theme Toggle, Sticky Mobile Quick Bar, Modal Escape/Backdrop & Custom Item Modal Safety */
+(function () {
+  var THEME_KEY = 'bmi_theme_v1';
+  function applyTheme(theme) {
+    var dark = theme === 'dark';
+    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
+    var mt = document.getElementById('metaThemeColor');
+    if (mt) mt.setAttribute('content', dark ? '#0A0B0E' : '#F8F4EA');
+    var tb = document.getElementById('bmiThemeBtn');
+    if (tb) {
+      tb.setAttribute('aria-pressed', dark ? 'true' : 'false');
+      tb.setAttribute('aria-label', dark ? 'Ganti ke tema terang' : 'Ganti ke tema gelap');
+      tb.title = dark ? 'Mode Terang' : 'Mode Gelap';
+    }
+    try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) {}
+  }
+  var tb = document.getElementById('bmiThemeBtn');
+  if (tb) {
+    applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+    tb.addEventListener('click', function () {
+      applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
+  }
+
+  // Sticky Mobile Daily Quick Bar
+  window.updateMobileDailyBar = function () {
+    var bar = document.getElementById('wsMobileQuickBar');
+    var viewDaily = document.getElementById('viewDaily');
+    if (!bar || !viewDaily) return;
+    var visible = viewDaily.style.display !== 'none';
+    var filled = 0;
+    document.querySelectorAll('#dailyTableBody input[id^="inp_today_"]').forEach(function (inp) {
+      if ((parseInt(inp.value, 10) || 0) > 0) filled++;
+    });
+    bar.classList.toggle('show', visible && filled > 0);
+    var cnt = document.getElementById('mqCount');
+    if (cnt) cnt.textContent = filled + ' item diisi hari ini';
+    var cl = document.getElementById('mqCluster');
+    var sel = document.getElementById('dailyClusterSelect');
+    if (cl && sel && sel.value) cl.textContent = sel.value.slice(0, 34);
+  };
+  var jp = document.getElementById('mqJumpPrev'), js = document.getElementById('mqSendBtn');
+  if (jp) jp.addEventListener('click', function () {
+    var box = document.getElementById('dailyPreviewBox');
+    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  if (js) js.addEventListener('click', function () {
+    var sendBtn = document.getElementById('btnSendDailyReport');
+    if (sendBtn) sendBtn.click();
+  });
+  ['tabDaily', 'tabBoq', 'tabPhoto'].forEach(function (id) {
+    var t = document.getElementById(id);
+    if (t) t.addEventListener('click', function () { setTimeout(window.updateMobileDailyBar, 30); });
+  });
+
+  // Safe handlers for #customItemModal (fixes missing global ReferenceError)
+  if (typeof window.closeAddCustomItemModal !== 'function') {
+    window.closeAddCustomItemModal = function () {
+      var m = document.getElementById('customItemModal');
+      if (m) m.classList.remove('show');
+    };
+  }
+  if (typeof window.handleAddCustomItemSubmit !== 'function') {
+    window.handleAddCustomItemSubmit = function (ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      window.closeAddCustomItemModal();
+    };
+  }
+
+  // Backdrop click & Escape key close for all modals/dropdowns
+  var confirmModal = document.getElementById('dailyConfirmModal');
+  if (confirmModal) confirmModal.addEventListener('click', function (e) { if (e.target === confirmModal && typeof closeDailyConfirmModal === 'function') closeDailyConfirmModal(); });
+  var cfgModal = document.getElementById('configModal');
+  if (cfgModal) cfgModal.addEventListener('click', function (e) { if (e.target === cfgModal && typeof closeConfigModal === 'function') closeConfigModal(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (typeof closeDailyConfirmModal === 'function') closeDailyConfirmModal();
+    if (typeof closeConfigModal === 'function') closeConfigModal();
+    if (typeof closeAddCustomItemModal === 'function') closeAddCustomItemModal();
+    var gd = document.getElementById('guideOverlay');
+    if (gd && gd.classList.contains('open')) gd.classList.remove('open');
+    var dd = document.getElementById('dbDropdown');
+    if (dd && dd.classList.contains('open')) dd.classList.remove('open');
+  });
 })();
 </script>
 </body>
